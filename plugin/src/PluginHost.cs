@@ -191,7 +191,7 @@ namespace MyFinderSkinWidget {
             }
 
             BuildContextMenu();
-            window = new LayeredSkinWindow(menu, settings.ClickThrough, settings.TopMost, settings.AnchorXRatio, settings.AnchorYRatio, settings.MonitorDeviceName, settings.OpacityPercent);
+            window = new LayeredSkinWindow(menu, settings.ClickThrough, settings.TopMost, settings.AnchorXRatio, settings.AnchorYRatio, settings.MonitorDeviceName, settings.OpacityPercent, TryRequestFastRefresh);
             window.PositionCommitted += OnPositionCommitted;
             window.RescueRequested += OnRescueRequested;
             window.ReloadRequested += OnExternalReloadRequested;
@@ -223,6 +223,74 @@ namespace MyFinderSkinWidget {
             apiClient.Start();
 
             if (settings.AutoCheckUpdate) StartSilentUpdateCheck();
+            StartHostPatchWatch();
+        }
+
+        void ShowTrayBalloon(string title, string text) {
+            try {
+                if (trayIcon == null) return;
+                trayIcon.BalloonTipTitle = title;
+                trayIcon.BalloonTipText = text;
+                trayIcon.ShowBalloonTip(6000);
+            } catch (Exception ex) {
+                Debug.WriteLine("Balloon: " + ex.Message);
+            }
+        }
+
+        // The official updater replaces the patched host exe. Warn once after start-up
+        // instead of silently losing the fast-refresh behaviour.
+        void StartHostPatchWatch() {
+            var timer = new System.Windows.Forms.Timer { Interval = 30000 };
+            timer.Tick += delegate {
+                timer.Stop();
+                timer.Dispose();
+                string detail;
+                if (HostPatch.Evaluate(out detail) == HostPatchState.Missing) {
+                    ShowTrayBalloon("主程序补丁已丢失", detail + "。右键菜单 →「修复主程序补丁…」可重建。");
+                }
+            };
+            timer.Start();
+        }
+
+        void PromptHostPatch() {
+            string detail;
+            HostPatchState state = HostPatch.Evaluate(out detail);
+            if (state == HostPatchState.UpToDate || state == HostPatchState.NoInstall || state == HostPatchState.NoScript) {
+                ShowTrayBalloon("主程序补丁", detail);
+                return;
+            }
+            ShowTrayBalloon("主程序补丁", detail + "，正在重建（主程序会重启）…");
+            ThreadPool.QueueUserWorkItem(delegate {
+                string message;
+                bool ok = HostPatch.Run(true, out message);
+                try {
+                    if (window != null && window.IsHandleCreated) {
+                        window.BeginInvoke((MethodInvoker)delegate {
+                            ShowTrayBalloon("主程序补丁", (ok ? "已重建：" : "重建失败：") + message);
+                        });
+                    }
+                } catch (Exception) { }
+            });
+        }
+
+        // Runs right after a skin-pack update: if the host patch is gone, try without
+        // touching the running host; the manual menu entry can do the restarting version.
+        void CheckHostPatchAfterUpdate() {
+            string detail;
+            if (HostPatch.Evaluate(out detail) != HostPatchState.Missing) return;
+            ThreadPool.QueueUserWorkItem(delegate {
+                string message;
+                bool ok = HostPatch.Run(false, out message);
+                try {
+                    if (window != null && window.IsHandleCreated) {
+                        window.BeginInvoke((MethodInvoker)delegate {
+                            ShowTrayBalloon("主程序补丁", ok
+                                ? "已重建：" + message
+                                : message + "。关闭主程序后，用右键菜单「修复主程序补丁…」重试。");
+                        });
+                    }
+                } catch (Exception) { }
+            });
         }
 
         System.Windows.Forms.Timer silentUpdateTimer;
@@ -236,6 +304,16 @@ namespace MyFinderSkinWidget {
                 UpdateForm.CheckSilently(settings.UpdateManifestUrl, trayIcon, null);
             };
             silentUpdateTimer.Start();
+        }
+
+        // A hover on the widget asks the host process for an immediate poll. Runs off the
+        // UI thread because the RPC has a sub-second timeout and must never stall painting.
+        void TryRequestFastRefresh() {
+            var client = apiClient;
+            if (client == null) return;
+            ThreadPool.QueueUserWorkItem(delegate {
+                try { client.TryRequestRefresh(null); } catch (Exception ex) { Debug.WriteLine("FastRefresh: " + ex.Message); }
+            });
         }
 
         void StartCommandListener() {
@@ -554,9 +632,13 @@ namespace MyFinderSkinWidget {
                 updateItem.Click += delegate {
                     string target = !String.IsNullOrEmpty(userSkinsDir) ? userSkinsDir : PluginSettings.DefaultUserSkinsDir;
                     UpdateForm.ShowUpdate(window, settings.UpdateManifestUrl, target,
-                        delegate { ReloadActiveSkin(); }, trayIcon);
+                        delegate { ReloadActiveSkin(); CheckHostPatchAfterUpdate(); }, trayIcon);
                 };
                 menu.Items.Add(updateItem);
+
+                var hostPatchItem = new ToolStripMenuItem("修复主程序补丁…");
+                hostPatchItem.Click += delegate { PromptHostPatch(); };
+                menu.Items.Add(hostPatchItem);
 
                 menu.Items.Add(new ToolStripSeparator());
 

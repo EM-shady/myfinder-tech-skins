@@ -276,6 +276,10 @@ namespace MyFinderSkinWidget {
 
         readonly DibLayeredSurface surface = new DibLayeredSurface();
         readonly Timer unlockWatchTimer = new Timer { Interval = 50 };
+        readonly Timer hoverRefreshTimer = new Timer { Interval = 300 };
+        Action requestFastRefresh;
+        bool cursorWasInside;
+        int lastHoverRefreshTick;
         readonly ContextMenuStrip contextMenu;
 
         LoadedSkin currentSkin;
@@ -314,8 +318,9 @@ namespace MyFinderSkinWidget {
         internal bool IsTempUnlocked { get { return tempUnlockActive; } }
         internal Rectangle CurrentPhysicalBounds { get { return currentPhysicalBounds; } }
 
-        internal LayeredSkinWindow(ContextMenuStrip sharedMenu, bool clickThrough, bool topMost, double xRatio, double yRatio, string monitorName, int opacityPercent) {
+        internal LayeredSkinWindow(ContextMenuStrip sharedMenu, bool clickThrough, bool topMost, double xRatio, double yRatio, string monitorName, int opacityPercent, Action requestFastRefresh = null) {
             contextMenu = sharedMenu;
+            this.requestFastRefresh = requestFastRefresh;
             configuredClickThrough = clickThrough;
             anchorXRatio = Clamp01(xRatio);
             anchorYRatio = Clamp01(yRatio);
@@ -331,6 +336,8 @@ namespace MyFinderSkinWidget {
             unlockWatchTimer.Tick += delegate {
                 EvaluateTempUnlockTick(IsCtrlLeftAltHeld() && IsCursorNearWindow(Cursor.Position, 10));
             };
+            hoverRefreshTimer.Tick += delegate { EvaluateHoverRefreshTick(); };
+            hoverRefreshTimer.Start();
             if (contextMenu != null) {
                 contextMenu.Closed += delegate {
                     SyncClickThroughStyle();
@@ -450,6 +457,20 @@ namespace MyFinderSkinWidget {
         bool IsCursorNearWindow(Point pt, int inflatePx) {
             if (currentPhysicalBounds.IsEmpty) return false;
             return Rectangle.Inflate(currentPhysicalBounds, inflatePx, inflatePx).Contains(pt);
+        }
+
+        // Polls the cursor instead of listening for mouse events, because a click-through
+        // window (WS_EX_TRANSPARENT) never receives WM_MOUSEMOVE.
+        void EvaluateHoverRefreshTick() {
+            if (disposed || IsDisposed || !IsHandleCreated || !Visible) return;
+            bool inside = IsCursorNearWindow(Cursor.Position, 2);
+            int now = Environment.TickCount;
+            bool justEntered = inside && !cursorWasInside;
+            cursorWasInside = inside;
+            if (requestFastRefresh == null) return;
+            if (!justEntered && !(inside && unchecked(now - lastHoverRefreshTick) > 8000)) return;
+            lastHoverRefreshTick = now;
+            try { requestFastRefresh(); } catch (Exception ex) { Debug.WriteLine("HoverRefresh: " + ex.Message); }
         }
 
         internal void RenderNow() {
@@ -640,6 +661,8 @@ namespace MyFinderSkinWidget {
             if (disposing) {
                 unlockWatchTimer.Stop();
                 unlockWatchTimer.Dispose();
+                hoverRefreshTimer.Stop();
+                hoverRefreshTimer.Dispose();
                 surface.Dispose();
             }
             base.Dispose(disposing);

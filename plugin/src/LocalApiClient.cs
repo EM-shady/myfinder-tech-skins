@@ -518,6 +518,49 @@ namespace MyFinderSkinWidget {
             if (handler != null) handler(state, message);
         }
 
+        // Asks the host process to poll devices immediately instead of waiting for its
+        // background interval. Best-effort only: short timeout, silent failure.
+        internal bool TryRequestRefresh(string deviceId = null, int timeoutMs = 900) {
+            ApiSessionInfo session;
+            string readErr;
+            if (!TryReadSessionFile(sessionFilePath, out session, out readErr)) return false;
+            try {
+                using (var tcp = new TcpClient()) {
+                    var ar = tcp.BeginConnect(IPAddress.Loopback, session.Port, null, null);
+                    if (!ar.AsyncWaitHandle.WaitOne(timeoutMs)) return false;
+                    tcp.EndConnect(ar);
+                    tcp.NoDelay = true;
+                    using (var stream = tcp.GetStream()) {
+                        stream.ReadTimeout = timeoutMs;
+                        stream.WriteTimeout = timeoutMs;
+                        string body = deviceId == null
+                            ? "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"requestRefresh\"}"
+                            : "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"requestRefresh\",\"params\":{\"deviceId\":\""
+                                + deviceId.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"}}";
+                        byte[] bodyBytes = Utf8NoBom.GetBytes(body);
+                        string head = "POST /rpc HTTP/1.1\r\n"
+                            + "Host: 127.0.0.1:" + session.Port.ToString(CultureInfo.InvariantCulture) + "\r\n"
+                            + "Authorization: Bearer " + session.Token + "\r\n"
+                            + "Content-Type: application/json\r\n"
+                            + "Content-Length: " + bodyBytes.Length.ToString(CultureInfo.InvariantCulture) + "\r\n"
+                            + "Connection: close\r\n\r\n";
+                        byte[] headBytes = Encoding.ASCII.GetBytes(head);
+                        stream.Write(headBytes, 0, headBytes.Length);
+                        stream.Write(bodyBytes, 0, bodyBytes.Length);
+                        stream.Flush();
+                        byte[] buf = new byte[512];
+                        int read = stream.Read(buf, 0, buf.Length);
+                        if (read <= 0) return false;
+                        string resp = Encoding.ASCII.GetString(buf, 0, read);
+                        return resp.IndexOf(" 200 ", StringComparison.Ordinal) > 0
+                            && resp.IndexOf("accepted", StringComparison.OrdinalIgnoreCase) > 0;
+                    }
+                }
+            } catch (Exception) {
+                return false;
+            }
+        }
+
         public void Dispose() {
             if (disposed) return;
             disposed = true;
