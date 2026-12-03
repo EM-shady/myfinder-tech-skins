@@ -1,0 +1,199 @@
+{
+  "$schema": "./skin.schema.json",
+  "schema": 1,
+  "id": "h01-link",
+  "name": "链路",
+  "category": "card",
+  "tag": "HUD · 青",
+  "author": "李银川",
+  "description": "深空底叠点阵遥测网格，四角 L 形标记框住标题区。设备条目左侧一道青色竖线标记在位，下方十二段电量条，图标底板按设备类型分色。",
+  "canvas": {
+    "padding": 14,
+    "cornerRadius": 10,
+    "background": "#020617F5",
+    "backgroundEnd": "#01040DFF",
+    "gradientAngle": 180,
+    "innerHighlightColor": "#22D3EE0F",
+    "borderColor": "#22D3EE38",
+    "borderWidth": 1.0,
+    "shadowOpacity": 72
+  },
+  "layout": {
+    "mode": "vertical",
+    "itemWidth": 292,
+    "itemHeight": 56,
+    "gap": 8,
+    "headerHeight": 80,
+    "maxDevices": 5,
+    "emptyText": "未检测到无线设备"
+  },
+  "elements": [
+    {
+      "type": "dots",
+      "x": 0,
+      "y": 0,
+      "width": 293,
+      "height": 81,
+      "cols": 20,
+      "rows": 6,
+      "dotSize": 0.9,
+      "dotGap": 13.5,
+      "color": "#22D3EE16"
+    },
+    {
+      "type": "brackets",
+      "x": 0,
+      "y": 0,
+      "width": 292,
+      "height": 68,
+      "armLength": 11,
+      "strokeWidth": 1.3,
+      "color": "#22D3EEB8"
+    },
+    {
+      "type": "rect",
+      "x": 0,
+      "y": 0,
+      "width": 292,
+      "height": 1.2,
+      "fill": "#22D3EEF0",
+      "fillEnd": "#22D3EE00",
+      "gradientAngle": 0
+    },
+    {
+      "type": "text",
+      "x": 29,
+      "y": 13,
+      "width": 200,
+      "height": 16,
+      "text": "DEVICE LINK",
+      "fontFamily": "Consolas",
+      "fontSize": 11.5,
+      "bold": true,
+      "color": "#22D3EE",
+      "haloColor": "#020617D9",
+      "haloWidth": 2
+    },
+    {
+      "type": "text",
+      "x": 29,
+      "y": 32,
+      "width": 210,
+      "height": 11,
+      "text": "TELEMETRY / 2.4GHZ",
+      "fontFamily": "Consolas",
+      "fontSize": 8.5,
+      "color": "#3E7A8C"
+    },
+    {
+      "type": "text",
+      "x": 216,
+      "y": 13,
+      "width": 90,
+      "height": 12,
+      "text": "{onlineCount2} LINK",
+      "fontFamily": "Consolas",
+      "fontSize": 8.5,
+      "align": "right",
+      "color": "#22D3EE"
+    }
+  ],
+  "deviceTemplate": [
+    {
+      "type": "rect",
+      "x": 0,
+      "y": 0,
+      "width": 292,
+      "height": 56,
+      "cornerRadius": 6,
+      "fill": "#22D3EE14",
+      "fillEnd": "#22D3EE03",
+      "gradientAngle": 0
+    },
+    {
+      "type": "rect",
+      "x": 0,
+      "y": 8,
+      "width": 2,
+      "height": 40,
+      "fill": "#22D3EEA6"
+    },
+    {
+      "type": "rect",
+      "x": 11,
+      "y": 11,
+      "width": 34,
+      "height": 34,
+      "cornerRadius": 9,
+      "fill": "kind:#67ABFF|#A57CFF|#FFB176|#4BE3A8|#4DD6F0|#64748B",
+      "fillEnd": "kind:#2C68DC|#6D3FE0|#EA6E1B|#0E9E6E|#0891B2|#475569",
+      "gradientAngle": 180,
+      "stroke": "#FFFFFF5C",
+      "strokeWidth": 1.0
+    },
+    {
+      "type": "icon",
+      "x": 17.5,
+      "y": 17.5,
+      "width": 21,
+      "height": 21,
+      "icon": "auto",
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "text",
+      "x": 53,
+      "y": 8,
+      "width": 148,
+      "height": 16,
+      "text": "{name}",
+      "fontFamily": "Microsoft YaHei UI",
+      "fontSize": 12,
+      "bold": true,
+      "color": "#D6F4FA",
+      "haloColor": "#020617E6",
+      "haloWidth": 2
+    },
+    {
+      "type": "text",
+      "x": 53,
+      "y": 24,
+      "width": 130,
+      "height": 10,
+      "text": "{kindUpper} / {transportShort}",
+      "fontFamily": "Consolas",
+      "fontSize": 8.5,
+      "color": "#3E7A8C"
+    },
+    {
+      "type": "bar",
+      "x": 53,
+      "y": 39,
+      "width": 106,
+      "height": 3,
+      "segments": 12,
+      "segmentGap": 2.5,
+      "fill": "#22D3EE",
+      "trackColor": "#22D3EE2E"
+    },
+    {
+      "type": "text",
+      "x": 188,
+      "y": 10,
+      "width": 96,
+      "height": 26,
+      "text": "{percentText}",
+      "fontFamily": "Bahnschrift",
+      "fontSize": 19,
+      "bold": true,
+      "align": "right",
+      "color": "#22D3EE",
+      "colorStops": [
+        { "at": 15, "color": "#EF4444" },
+        { "at": 100, "color": "#22D3EE" }
+      ],
+      "haloColor": "#020617E6",
+      "haloWidth": 2
+    }
+  ]
+}
