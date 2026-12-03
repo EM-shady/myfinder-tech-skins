@@ -1,0 +1,14 @@
+# 构建产物
+dist/
+plugin/tmp/
+tmp/
+
+# 调试符号
+*.pdb
+*.user
+
+# 迭代过程中的中间预览图（保留 docs/preview 下的定稿图）
+docs/v*/
+docs/screen-full.png
+docs/win-*.png
+docs/shot-*.png
