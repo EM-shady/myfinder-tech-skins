@@ -1,0 +1,39 @@
+# NOTICE
+
+本项目（MyFinder 科技感电量皮肤包 / MyFinder Tech Skin Pack）是开源项目
+[wushuai0802/myfinder-device-battery](https://github.com/wushuai0802/myfinder-device-battery)
+的二次开发成果。
+
+## 上游信息
+
+- 上游项目：https://github.com/wushuai0802/myfinder-device-battery
+- 上游许可：GNU Affero General Public License v3.0 only（AGPL-3.0-only）
+- 上游版权：Copyright (c) 2026 wushuai0802 and contributors
+- 说明：上游 1.3.4 及更早版本以 MIT 发布，自 1.3.5 起改为 AGPL-3.0-only。
+  本项目基于 AGPL-3.0-only 版本开发，不涉及历史 MIT 版本。
+
+## 本项目的修改与新增
+
+本仓库保留上游内置皮肤插件 `plugins/transparent-skin-widget` 的完整源码，并做了以下改动：
+
+1. **修改** `plugins/transparent-skin-widget/src/PluginHost.cs`
+   新增 `--skin-preview <skin.json>` 与 `--skin-preview-out <dir>` 两个命令行参数，
+   用于单套皮肤的离屏渲染出图。原有启动、预览、IPC 行为保持不变，向后兼容。
+
+2. **新增** `plugins/transparent-skin-widget/skins/` 下 8 套科技感皮肤（`h01-link`、`h02-telemetry`、`h03-matrix`、`h04-scan`、`i01-dual`、`i02-primary`、`i03-triad`、`i04-analog`）。
+
+3. **修改** `src/SkinModel.cs` 新增 `kind:` 颜色前缀，支持图标按设备类型固定分色。
+4. **新增** `tools/` 下的打包与发版脚本，以及插件自身的检查更新入口。
+
+## 署名
+
+- 二次开发与视觉设计：李银川
+- 基于 wushuai0802 / myfinder-device-battery 二次开发
+
+## 许可
+
+依据 AGPL-3.0 第 5 条，本项目整体仍以 **AGPL-3.0-only** 发布，
+完整 Corresponding Source 见本仓库。任何分发行为都需附带本许可证与完整源码。
+
+本仓库使用的第三方组件（Python 嵌入式运行时、hidapi 等）各自保留其原始许可，
+详见 `THIRD_PARTY_NOTICES.md`。

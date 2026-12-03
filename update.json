@@ -1,0 +1,59 @@
+{
+    "schema":  1,
+    "version":  "0.1.0",
+    "publishedAt":  "2026-12-03",
+    "notes":  "8 套科技感皮肤首版",
+    "files":  [
+                  {
+                      "path":  "h01-link.json",
+                      "url":  "https://raw.githubusercontent.com/EM-shady/myfinder-tech-skins/main/skins/h01-link.json",
+                      "sha256":  "554106e0e9a5514f26bec0ef87f93db37d5f03511eb5f7d4421929a34603f885",
+                      "bytes":  4218
+                  },
+                  {
+                      "path":  "h02-telemetry.json",
+                      "url":  "https://raw.githubusercontent.com/EM-shady/myfinder-tech-skins/main/skins/h02-telemetry.json",
+                      "sha256":  "05809d23b0cda55419242e055f20355007e9fcace010f26214d67fe5f264c9a9",
+                      "bytes":  3751
+                  },
+                  {
+                      "path":  "h03-matrix.json",
+                      "url":  "https://raw.githubusercontent.com/EM-shady/myfinder-tech-skins/main/skins/h03-matrix.json",
+                      "sha256":  "ff1aba4ecc98c77abe6cd1e062e16208d88781d04a413ad43757b05a459b9b91",
+                      "bytes":  3582
+                  },
+                  {
+                      "path":  "h04-scan.json",
+                      "url":  "https://raw.githubusercontent.com/EM-shady/myfinder-tech-skins/main/skins/h04-scan.json",
+                      "sha256":  "8833275359d2e779daf8e80659a00f79534803c8a5df7dac1e5ad6bdb811562a",
+                      "bytes":  4160
+                  },
+                  {
+                      "path":  "i01-dual.json",
+                      "url":  "https://raw.githubusercontent.com/EM-shady/myfinder-tech-skins/main/skins/i01-dual.json",
+                      "sha256":  "f398b4b080b6fa0edd649c11bc985c5afe4393f348133a37a73e56c9d8061bd3",
+                      "bytes":  3951
+                  },
+                  {
+                      "path":  "i02-primary.json",
+                      "url":  "https://raw.githubusercontent.com/EM-shady/myfinder-tech-skins/main/skins/i02-primary.json",
+                      "sha256":  "ace7f75712ea3231f2fc52d19ff196f4a70848a1fe10d559c11f67b670017f62",
+                      "bytes":  4057
+                  },
+                  {
+                      "path":  "i03-triad.json",
+                      "url":  "https://raw.githubusercontent.com/EM-shady/myfinder-tech-skins/main/skins/i03-triad.json",
+                      "sha256":  "5cbb30530634977ae030e704c58b0960be5b94a9d5fce3fda19a49db0f9c1290",
+                      "bytes":  4131
+                  },
+                  {
+                      "path":  "i04-analog.json",
+                      "url":  "https://raw.githubusercontent.com/EM-shady/myfinder-tech-skins/main/skins/i04-analog.json",
+                      "sha256":  "8814ce2a1d16b3e10af8b1cf0b73e497f9c086937b5c98719fac7e6c4e667c63",
+                      "bytes":  4814
+                  }
+              ],
+    "removed":  [
+
+                ]
+}
