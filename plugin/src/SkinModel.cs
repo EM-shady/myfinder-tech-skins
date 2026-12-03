@@ -1,0 +1,981 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+
+namespace MyFinderSkinWidget {
+    [DataContract]
+    internal sealed class ApiDeviceSnapshot {
+        [DataMember(Name = "id")] public string Id;
+        [DataMember(Name = "name")] public string Name;
+        [DataMember(Name = "kind")] public string Kind;
+        [DataMember(Name = "transport")] public string Transport;
+        [DataMember(Name = "capability")] public string Capability;
+        [DataMember(Name = "percent")] public int? Percent;
+        [DataMember(Name = "fresh")] public bool Fresh;
+        [DataMember(Name = "charging")] public bool Charging;
+        [DataMember(Name = "approximate")] public bool Approximate;
+        [DataMember(Name = "low")] public bool Low;
+        [DataMember(Name = "online")] public bool Online;
+        [DataMember(Name = "connectionState")] public string ConnectionState;
+        [DataMember(Name = "confirmedAtUtc")] public string ConfirmedAtUtc;
+    }
+
+    [DataContract]
+    internal sealed class ApiSnapshot {
+        [DataMember(Name = "schema")] public int Schema;
+        [DataMember(Name = "generatedAtUtc")] public string GeneratedAtUtc;
+        [DataMember(Name = "appVersion")] public string AppVersion;
+        [DataMember(Name = "deviceCount")] public int DeviceCount;
+        [DataMember(Name = "devices")] public List<ApiDeviceSnapshot> Devices;
+    }
+
+    [DataContract]
+    internal sealed class SkinColorStop {
+        [DataMember(Name = "at")] public int At;
+        [DataMember(Name = "color")] public string Color;
+    }
+
+    [DataContract]
+    internal sealed class SkinCanvas {
+        [DataMember(Name = "width")] public int Width;
+        [DataMember(Name = "height")] public int Height;
+        [DataMember(Name = "padding")] public int Padding;
+        [DataMember(Name = "cornerRadius")] public float CornerRadius;
+        [DataMember(Name = "background")] public string Background;
+        [DataMember(Name = "backgroundEnd")] public string BackgroundEnd;
+        [DataMember(Name = "gradientAngle")] public float GradientAngle;
+        [DataMember(Name = "innerHighlightColor")] public string InnerHighlightColor;
+        [DataMember(Name = "borderColor")] public string BorderColor;
+        [DataMember(Name = "borderWidth")] public float BorderWidth;
+        [DataMember(Name = "shadowOpacity")] public int ShadowOpacity;
+
+        [OnDeserializing]
+        void OnDeserializing(StreamingContext context) {
+            Padding = 10;
+            CornerRadius = 14f;
+            Background = "transparent";
+            BackgroundEnd = null;
+            GradientAngle = 135f;
+            InnerHighlightColor = null;
+            BorderColor = "transparent";
+            BorderWidth = 0f;
+            ShadowOpacity = 0;
+        }
+    }
+
+    [DataContract]
+    internal sealed class SkinLayout {
+        [DataMember(Name = "mode")] public string Mode;
+        [DataMember(Name = "itemWidth")] public int ItemWidth;
+        [DataMember(Name = "itemHeight")] public int ItemHeight;
+        [DataMember(Name = "gap")] public int Gap;
+        [DataMember(Name = "columns")] public int Columns;
+        [DataMember(Name = "maxDevices")] public int MaxDevices;
+        [DataMember(Name = "headerHeight")] public int HeaderHeight;
+        [DataMember(Name = "footerHeight")] public int FooterHeight;
+        [DataMember(Name = "filterKinds")] public List<string> FilterKinds;
+        [DataMember(Name = "emptyText")] public string EmptyText;
+
+        [OnDeserializing]
+        void OnDeserializing(StreamingContext context) {
+            Mode = "horizontal";
+            ItemWidth = 108;
+            ItemHeight = 36;
+            Gap = 10;
+            Columns = 2;
+            MaxDevices = 4;
+            HeaderHeight = 0;
+            FooterHeight = 0;
+            EmptyText = "暂无在线外设";
+        }
+    }
+
+    [DataContract]
+    internal sealed class SkinElement {
+        [DataMember(Name = "type")] public string Type;
+        [DataMember(Name = "anchor")] public string Anchor;
+        [DataMember(Name = "x")] public float X;
+        [DataMember(Name = "y")] public float Y;
+        [DataMember(Name = "width")] public float Width;
+        [DataMember(Name = "height")] public float Height;
+        [DataMember(Name = "cornerRadius")] public float CornerRadius;
+        [DataMember(Name = "fill")] public string Fill;
+        [DataMember(Name = "fillEnd")] public string FillEnd;
+        [DataMember(Name = "gradientAngle")] public float GradientAngle;
+        [DataMember(Name = "stroke")] public string Stroke;
+        [DataMember(Name = "strokeWidth")] public float StrokeWidth;
+        [DataMember(Name = "color")] public string Color;
+        [DataMember(Name = "trackColor")] public string TrackColor;
+        [DataMember(Name = "lowColor")] public string LowColor;
+        [DataMember(Name = "chargingColor")] public string ChargingColor;
+        [DataMember(Name = "colorStops")] public List<SkinColorStop> ColorStops;
+        [DataMember(Name = "text")] public string Text;
+        [DataMember(Name = "fontFamily")] public string FontFamily;
+        [DataMember(Name = "fontSize")] public float FontSize;
+        [DataMember(Name = "bold")] public bool Bold;
+        [DataMember(Name = "align")] public string Align;
+        [DataMember(Name = "haloColor")] public string HaloColor;
+        [DataMember(Name = "haloWidth")] public float HaloWidth;
+        [DataMember(Name = "direction")] public string Direction;
+        [DataMember(Name = "segments")] public int Segments;
+        [DataMember(Name = "segmentGap")] public float SegmentGap;
+        [DataMember(Name = "startAngle")] public float StartAngle;
+        [DataMember(Name = "sweepAngle")] public float SweepAngle;
+        [DataMember(Name = "ticks")] public int Ticks;
+        [DataMember(Name = "armLength")] public float ArmLength;
+        [DataMember(Name = "cols")] public int Cols;
+        [DataMember(Name = "rows")] public int Rows;
+        [DataMember(Name = "dotSize")] public float DotSize;
+        [DataMember(Name = "dotGap")] public float DotGap;
+        [DataMember(Name = "icon")] public string Icon;
+        [DataMember(Name = "src")] public string Src;
+        [DataMember(Name = "points")] public string Points;
+        [DataMember(Name = "closePath")] public bool ClosePath;
+        [DataMember(Name = "smooth")] public bool Smooth;
+        [DataMember(Name = "amplitude")] public float Amplitude;
+        [DataMember(Name = "period")] public float Period;
+        [DataMember(Name = "phase")] public float Phase;
+        [DataMember(Name = "bindProp")] public string BindProp;
+        [DataMember(Name = "bindFrom")] public float BindFrom;
+        [DataMember(Name = "bindTo")] public float BindTo;
+        [DataMember(Name = "visibleWhen")] public string VisibleWhen;
+        [DataMember(Name = "opacity")] public float Opacity;
+
+        [OnDeserializing]
+        void OnDeserializing(StreamingContext context) {
+            Anchor = "topLeft";
+            FontFamily = "Segoe UI";
+            FontSize = 13f;
+            Align = "left";
+            Direction = "ltr";
+            GradientAngle = 90f;
+            Segments = 0;
+            SegmentGap = 3f;
+            StartAngle = -90f;
+            SweepAngle = 360f;
+            Ticks = 0;
+            ArmLength = 12f;
+            Cols = 6;
+            Rows = 3;
+            DotSize = 2.5f;
+            DotGap = 4f;
+            VisibleWhen = "any";
+            Opacity = 1f;
+            StrokeWidth = 1f;
+            HaloWidth = 0f;
+            Amplitude = 4f;
+            Period = 24f;
+            Phase = 0f;
+        }
+    }
+
+    [DataContract]
+    internal sealed class SkinDocument {
+        [DataMember(Name = "$schema")] public string SchemaRef;
+        [DataMember(Name = "schema")] public int Schema;
+        [DataMember(Name = "id")] public string Id;
+        [DataMember(Name = "name")] public string Name;
+        [DataMember(Name = "category")] public string Category;
+        [DataMember(Name = "tag")] public string Tag;
+        [DataMember(Name = "author")] public string Author;
+        [DataMember(Name = "description")] public string Description;
+        [DataMember(Name = "canvas")] public SkinCanvas Canvas;
+        [DataMember(Name = "layout")] public SkinLayout Layout;
+        [DataMember(Name = "elements")] public List<SkinElement> Elements;
+        [DataMember(Name = "deviceTemplate")] public List<SkinElement> DeviceTemplate;
+
+        [OnDeserializing]
+        void OnDeserializing(StreamingContext context) {
+            Schema = 1;
+            Category = "card";
+            Canvas = new SkinCanvas();
+            Layout = new SkinLayout();
+            Elements = new List<SkinElement>();
+            DeviceTemplate = new List<SkinElement>();
+        }
+    }
+
+    internal sealed class LoadedSkin : IDisposable {
+        internal SkinDocument Document;
+        internal string SourcePath;
+        internal string SkinDirectory;
+        internal readonly Dictionary<string, Bitmap> Images = new Dictionary<string, Bitmap>(StringComparer.OrdinalIgnoreCase);
+        internal readonly List<string> Warnings = new List<string>();
+
+        public void Dispose() {
+            foreach (var pair in Images) {
+                if (pair.Value != null) pair.Value.Dispose();
+            }
+            Images.Clear();
+        }
+    }
+
+    internal static class SkinColorParser {
+        // Strict CSS hex format: #RRGGBB or #RRGGBBAA, plus named semantic tokens.
+        internal static bool TryParseHex(string raw, out Color color) {
+            color = Color.Transparent;
+            if (String.IsNullOrWhiteSpace(raw)) return false;
+            string s = raw.Trim();
+            if (String.Equals(s, "transparent", StringComparison.OrdinalIgnoreCase)) {
+                color = Color.Transparent;
+                return true;
+            }
+            if (s[0] != '#') return false;
+            string hex = s.Substring(1);
+            if (hex.Length == 6) {
+                int r, g, b;
+                if (TryHexByte(hex, 0, out r) && TryHexByte(hex, 2, out g) && TryHexByte(hex, 4, out b)) {
+                    color = Color.FromArgb(255, r, g, b);
+                    return true;
+                }
+                return false;
+            }
+            if (hex.Length == 8) {
+                // CSS #RRGGBBAA
+                int r, g, b, a;
+                if (TryHexByte(hex, 0, out r) && TryHexByte(hex, 2, out g) && TryHexByte(hex, 4, out b) && TryHexByte(hex, 6, out a)) {
+                    color = Color.FromArgb(a, r, g, b);
+                    return true;
+                }
+                return false;
+            }
+            return false;
+        }
+
+        internal static bool IsSemanticToken(string raw) {
+            if (String.IsNullOrWhiteSpace(raw)) return false;
+            string s = raw.Trim().ToLowerInvariant();
+            return s == "auto" || s == "level" || s == "charging" || s == "low";
+        }
+
+        internal static Color Resolve(string raw, ApiDeviceSnapshot dev, List<SkinColorStop> stops, Color fallback) {
+            if (!String.IsNullOrWhiteSpace(raw)) {
+                string probe = raw.Trim();
+                if (probe.StartsWith("kind:", StringComparison.OrdinalIgnoreCase)) {
+                    return ResolveKind(probe.Substring(5), dev, fallback);
+                }
+            }
+            if (dev != null && stops != null && stops.Count > 0 && dev.Percent.HasValue) {
+                int pct = Math.Max(0, Math.Min(100, dev.Percent.Value));
+                Color? matched = null;
+                int bestAt = Int32.MaxValue;
+                for (int i = 0; i < stops.Count; i++) {
+                    var st = stops[i];
+                    Color c;
+                    if (st != null && pct <= st.At && st.At < bestAt && TryParseHex(st.Color, out c)) {
+                        bestAt = st.At;
+                        matched = c;
+                    }
+                }
+                if (matched.HasValue) return matched.Value;
+            }
+
+            if (String.IsNullOrWhiteSpace(raw)) return fallback;
+            string s = raw.Trim();
+            if (IsSemanticToken(s)) {
+                return ResolveSemantic(s.ToLowerInvariant(), dev, fallback);
+            }
+            Color parsed;
+            return TryParseHex(s, out parsed) ? parsed : fallback;
+        }
+
+        // "kind:<mouse>|<keyboard>|<speaker>|<gamepad>|<headset>|<other>"
+        // Lets one deviceTemplate element carry a different colour per device type.
+        internal static readonly string[] KindColorOrder = { "mouse", "keyboard", "speaker", "gamepad", "headset", "other" };
+
+        static Color ResolveKind(string spec, ApiDeviceSnapshot dev, Color fallback) {
+            string kind = (dev != null && !String.IsNullOrWhiteSpace(dev.Kind)) ? dev.Kind.Trim().ToLowerInvariant() : "other";
+            string[] parts = spec.Split('|');
+            int idx = Array.IndexOf(KindColorOrder, kind);
+            if (idx < 0) idx = KindColorOrder.Length - 1;
+            if (idx < parts.Length) {
+                Color c;
+                if (TryParseHex(parts[idx].Trim(), out c)) return c;
+            }
+            return fallback;
+        }
+
+        static Color ResolveSemantic(string token, ApiDeviceSnapshot dev, Color fallback) {            if (token == "charging") return Color.FromArgb(255, 56, 189, 248);
+            if (token == "low") return Color.FromArgb(255, 239, 68, 68);
+            if (dev == null) return fallback;
+            if (token == "auto" && dev.Charging) return Color.FromArgb(255, 56, 189, 248);
+            if (!dev.Online || !dev.Percent.HasValue) return Color.FromArgb(200, 148, 163, 184);
+            int p = dev.Percent.Value;
+            if (dev.Low || p <= 15) return Color.FromArgb(255, 239, 68, 68);
+            if (p <= 35) return Color.FromArgb(255, 245, 158, 11);
+            return Color.FromArgb(255, 34, 197, 94);
+        }
+
+        static bool TryHexByte(string hex, int offset, out int value) {
+            return Int32.TryParse(hex.Substring(offset, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value);
+        }
+    }
+
+    internal static class SkinSecurity {
+        internal const int MaxJsonBytes = 256 * 1024;
+        internal const int MaxElements = 64;
+        internal const int MaxDevices = 8;
+        internal const int MaxExpandedPrimitives = 256;
+        internal const int MaxExpandedSubPrimitives = 1024;
+        internal const int MaxCanvasDimension = 2048;
+        internal const int MaxHeaderHeight = 240;
+        internal const int MaxFooterHeight = 120;
+        internal const int MaxBarSegments = 32;
+        internal const int MaxRingTicks = 60;
+        internal const int MaxDotCols = 24;
+        internal const int MaxDotRows = 16;
+        internal const float MaxHaloWidth = 6f;
+        internal const int MaxImageFileBytes = 2 * 1024 * 1024;
+        internal const int MaxImageDimension = 2048;
+        internal const long MaxImagePixels = 4000000L;
+        internal const long MaxSkinDecodedBytes = 32L * 1024L * 1024L;
+
+        static readonly string[] ReservedDeviceNames = {
+            "CON","PRN","AUX","NUL","COM1","COM2","COM3","COM4","COM5","COM6","COM7","COM8","COM9",
+            "LPT1","LPT2","LPT3","LPT4","LPT5","LPT6","LPT7","LPT8","LPT9"
+        };
+
+        const uint GENERIC_READ = 0x80000000;
+        const uint FILE_SHARE_READ = 0x00000001;
+        const uint FILE_SHARE_WRITE = 0x00000002;
+        const uint FILE_SHARE_DELETE = 0x00000004;
+        const uint OPEN_EXISTING = 3;
+        const uint FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000;
+        const uint FILE_FLAG_BACKUP_SEMANTICS = 0x02000000;
+        const uint FILE_ATTRIBUTE_REPARSE_POINT = 0x00000400;
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct BY_HANDLE_FILE_INFORMATION {
+            public uint FileAttributes;
+            public System.Runtime.InteropServices.ComTypes.FILETIME CreationTime;
+            public System.Runtime.InteropServices.ComTypes.FILETIME LastAccessTime;
+            public System.Runtime.InteropServices.ComTypes.FILETIME LastWriteTime;
+            public uint VolumeSerialNumber;
+            public uint FileSizeHigh;
+            public uint FileSizeLow;
+            public uint NumberOfLinks;
+            public uint FileIndexHigh;
+            public uint FileIndexLow;
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern SafeFileHandle CreateFile(
+            string lpFileName, uint dwDesiredAccess, uint dwShareMode,
+            IntPtr lpSecurityAttributes, uint dwCreationDisposition,
+            uint dwFlagsAndAttributes, IntPtr hTemplateFile);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool GetFileInformationByHandle(SafeFileHandle hFile, out BY_HANDLE_FILE_INFORMATION lpFileInformation);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern uint GetFinalPathNameByHandle(SafeFileHandle hFile, StringBuilder lpszFilePath, uint cchFilePath, uint dwFlags);
+
+        internal static bool IsFinite(float value) {
+            return !Single.IsNaN(value) && !Single.IsInfinity(value);
+        }
+
+        internal static bool IsSafeRelativeAssetPath(string relativePath) {
+            if (String.IsNullOrWhiteSpace(relativePath)) return false;
+            string p = relativePath.Trim();
+            if (p.Length > 180) return false;
+            if (p.StartsWith("\\", StringComparison.Ordinal) || p.StartsWith("/", StringComparison.Ordinal)) return false;
+            if (p.IndexOf(':') >= 0) return false; // Blocks drive letters and NTFS ADS (file.png:stream)
+            if (p.IndexOf('\0') >= 0) return false;
+            string[] parts = p.Split(new[] { '/', '\\' });
+            for (int i = 0; i < parts.Length; i++) {
+                string seg = parts[i];
+                if (String.IsNullOrEmpty(seg) || seg == "." || seg == "..") return false;
+                if (seg.EndsWith(".", StringComparison.Ordinal) || seg.EndsWith(" ", StringComparison.Ordinal)) return false;
+                string upper = seg.ToUpperInvariant();
+                int dotIdx = upper.IndexOf('.');
+                string baseName = dotIdx >= 0 ? upper.Substring(0, dotIdx) : upper;
+                if (Array.IndexOf(ReservedDeviceNames, baseName) >= 0) return false;
+            }
+            return true;
+        }
+
+        internal static bool TryLoadSafePng(string skinRootDir, string relativePath, ref long decodedBytesUsed, out Bitmap bitmap, out string error) {
+            bitmap = null;
+            error = null;
+            if (!IsSafeRelativeAssetPath(relativePath)) {
+                error = "非法图片路径（仅允许皮肤目录内相对路径）: " + relativePath;
+                return false;
+            }
+            string fullRoot = Path.GetFullPath(skinRootDir).TrimEnd('\\', '/');
+            string combined = Path.GetFullPath(Path.Combine(fullRoot, relativePath.Replace('/', '\\')));
+            if (!combined.StartsWith(fullRoot + "\\", StringComparison.OrdinalIgnoreCase)) {
+                error = "图片路径越界逃逸皮肤目录: " + relativePath;
+                return false;
+            }
+
+            string canonicalRoot;
+            using (var dirHandle = CreateFile(fullRoot, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, IntPtr.Zero, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, IntPtr.Zero)) {
+                if (dirHandle.IsInvalid) { error = "无法打开皮肤目录句柄"; return false; }
+                BY_HANDLE_FILE_INFORMATION dirInfo;
+                if (!GetFileInformationByHandle(dirHandle, out dirInfo) || (dirInfo.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+                    error = "拒绝符号链接/重解析点皮肤目录";
+                    return false;
+                }
+                canonicalRoot = ResolveFinalPath(dirHandle);
+                if (String.IsNullOrEmpty(canonicalRoot)) { error = "无法解析皮肤目录规范路径"; return false; }
+            }
+
+            byte[] bytes;
+            using (var handle = CreateFile(combined, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, IntPtr.Zero, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, IntPtr.Zero)) {
+                if (handle.IsInvalid) {
+                    error = "找不到皮肤图片: " + relativePath;
+                    return false;
+                }
+                BY_HANDLE_FILE_INFORMATION info;
+                if (!GetFileInformationByHandle(handle, out info)) {
+                    error = "无法读取图片属性: " + relativePath;
+                    return false;
+                }
+                if ((info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+                    error = "拒绝符号链接/重解析点图片: " + relativePath;
+                    return false;
+                }
+                string canonicalFile = ResolveFinalPath(handle);
+                if (String.IsNullOrEmpty(canonicalFile) || !canonicalFile.StartsWith(canonicalRoot.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) {
+                    error = "图片真实路径超出皮肤目录边界: " + relativePath;
+                    return false;
+                }
+                long fileSize = ((long)info.FileSizeHigh << 32) | info.FileSizeLow;
+                if (fileSize <= 24 || fileSize > MaxImageFileBytes) {
+                    error = "图片大小超出限制 (<= 2 MiB): " + relativePath;
+                    return false;
+                }
+                using (var fs = new FileStream(handle, FileAccess.Read, 4096, false)) {
+                    bytes = new byte[(int)fileSize];
+                    int offset = 0;
+                    while (offset < bytes.Length) {
+                        int read = fs.Read(bytes, offset, bytes.Length - offset);
+                        if (read <= 0) break;
+                        offset += read;
+                    }
+                    if (offset != bytes.Length) { error = "图片读取不完整: " + relativePath; return false; }
+                }
+            }
+
+            int w, h;
+            if (!TryReadPngDimensions(bytes, out w, out h)) {
+                error = "仅支持合法 PNG 图片格式: " + relativePath;
+                return false;
+            }
+            if (w <= 0 || h <= 0 || w > MaxImageDimension || h > MaxImageDimension || (long)w * h > MaxImagePixels) {
+                error = "PNG 尺寸超限 (" + w + "x" + h + "，上限 2048x2048 且总像素 <= 4M): " + relativePath;
+                return false;
+            }
+            long decodedCost = (long)w * h * 4L;
+            if (decodedBytesUsed + decodedCost > MaxSkinDecodedBytes) {
+                error = "皮肤总图片解码内存超出 32 MB 预算: " + relativePath;
+                return false;
+            }
+
+            try {
+                using (var ms = new MemoryStream(bytes, false))
+                using (var raw = new Bitmap(ms)) {
+                    var clone = new Bitmap(raw.Width, raw.Height, PixelFormat.Format32bppPArgb);
+                    using (var g = Graphics.FromImage(clone)) {
+                        g.DrawImageUnscaled(raw, 0, 0);
+                    }
+                    decodedBytesUsed += decodedCost;
+                    bitmap = clone;
+                    return true;
+                }
+            } catch (Exception ex) {
+                error = "PNG 解码失败 (" + ex.GetType().Name + "): " + relativePath;
+                return false;
+            }
+        }
+
+        internal static bool TryReadPngDimensions(byte[] data, out int width, out int height) {
+            width = 0;
+            height = 0;
+            if (data == null || data.Length < 24) return false;
+            if (data[0] != 0x89 || data[1] != 0x50 || data[2] != 0x4E || data[3] != 0x47 ||
+                data[4] != 0x0D || data[5] != 0x0A || data[6] != 0x1A || data[7] != 0x0A) return false;
+            if (data[12] != (byte)'I' || data[13] != (byte)'H' || data[14] != (byte)'D' || data[15] != (byte)'R') return false;
+            width = (data[16] << 24) | (data[17] << 16) | (data[18] << 8) | data[19];
+            height = (data[20] << 24) | (data[21] << 16) | (data[22] << 8) | data[23];
+            return width > 0 && height > 0;
+        }
+
+        static string ResolveFinalPath(SafeFileHandle handle) {
+            var sb = new StringBuilder(512);
+            uint len = GetFinalPathNameByHandle(handle, sb, (uint)sb.Capacity, 0);
+            if (len == 0 || len >= sb.Capacity) return null;
+            return sb.ToString();
+        }
+
+        internal static string SanitizeUntrustedText(string raw, int maxLen) {
+            if (String.IsNullOrEmpty(raw)) return "";
+            var sb = new StringBuilder(Math.Min(raw.Length, maxLen));
+            for (int i = 0; i < raw.Length && sb.Length < maxLen; i++) {
+                char c = raw[i];
+                if (Char.IsControl(c)) continue;
+                if ((c >= '\u202A' && c <= '\u202E') || (c >= '\u2066' && c <= '\u2069') || c == '\u200E' || c == '\u200F') continue;
+                sb.Append(c);
+            }
+            return sb.ToString().Trim();
+        }
+    }
+
+    internal static class SkinLoader {
+        static readonly string[] ValidLayoutModes = { "horizontal", "vertical", "grid", "absolute" };
+        static readonly string[] ValidElementTypes = { "rect", "pill", "text", "bar", "ring", "icon", "image", "line", "brackets", "dots", "polyline", "wave" };
+        static readonly string[] ValidAnchors = { "topleft", "topright", "bottomleft", "bottomright" };
+        static readonly string[] ValidVisibleWhen = { "any", "online", "offline", "charging", "notcharging", "low", "notfirst" };
+
+        internal static bool TryLoadFromFile(string path, out LoadedSkin skin, out string error) {
+            skin = null;
+            error = null;
+            if (String.IsNullOrWhiteSpace(path) || !File.Exists(path)) {
+                error = "皮肤文件不存在: " + path;
+                return false;
+            }
+            byte[] raw;
+            try {
+                var fi = new FileInfo(path);
+                if (fi.Length == 0 || fi.Length > SkinSecurity.MaxJsonBytes) {
+                    error = "皮肤 JSON 大小超出限制 (1B .. 256 KiB)";
+                    return false;
+                }
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+                    raw = new byte[(int)fi.Length];
+                    int offset = 0;
+                    while (offset < raw.Length) {
+                        int read = fs.Read(raw, offset, raw.Length - offset);
+                        if (read <= 0) break;
+                        offset += read;
+                    }
+                    if (offset != raw.Length) {
+                        error = "皮肤 JSON 读取不完整";
+                        return false;
+                    }
+                }
+            } catch (Exception ex) {
+                error = "无法读取皮肤文件: " + ex.Message;
+                return false;
+            }
+
+            string dir = Path.GetDirectoryName(Path.GetFullPath(path));
+            return TryLoadFromBytes(raw, path, dir, out skin, out error);
+        }
+
+        internal static bool TryLoadFromBytes(byte[] raw, string sourcePath, string skinDir, out LoadedSkin skin, out string error) {
+            skin = null;
+            error = null;
+            if (raw == null || raw.Length == 0 || raw.Length > SkinSecurity.MaxJsonBytes) {
+                error = "皮肤 JSON 大小不合法";
+                return false;
+            }
+            int start = raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF ? 3 : 0;
+            SkinDocument doc;
+            try {
+                var ser = new DataContractJsonSerializer(typeof(SkinDocument));
+                using (var ms = new MemoryStream(raw, start, raw.Length - start, false)) {
+                    doc = ser.ReadObject(ms) as SkinDocument;
+                }
+            } catch (Exception ex) {
+                error = "皮肤 JSON 解析失败: " + ex.Message;
+                return false;
+            }
+            if (doc == null) { error = "皮肤 JSON 为空"; return false; }
+
+            var warnings = new List<string>();
+            if (!ValidateAndNormalize(doc, warnings, out error)) {
+                return false;
+            }
+
+            var loaded = new LoadedSkin {
+                Document = doc,
+                SourcePath = sourcePath,
+                SkinDirectory = skinDir
+            };
+            loaded.Warnings.AddRange(warnings);
+
+            long decodedBudget = 0;
+            var allElements = new List<SkinElement>();
+            if (doc.Elements != null) allElements.AddRange(doc.Elements);
+            if (doc.DeviceTemplate != null) allElements.AddRange(doc.DeviceTemplate);
+            for (int i = 0; i < allElements.Count; i++) {
+                var el = allElements[i];
+                if (el == null || !String.Equals(el.Type, "image", StringComparison.OrdinalIgnoreCase)) continue;
+                if (String.IsNullOrWhiteSpace(el.Src) || String.IsNullOrWhiteSpace(skinDir)) continue;
+                if (loaded.Images.ContainsKey(el.Src)) continue;
+                Bitmap bmp;
+                string imgErr;
+                if (SkinSecurity.TryLoadSafePng(skinDir, el.Src, ref decodedBudget, out bmp, out imgErr)) {
+                    loaded.Images[el.Src] = bmp;
+                } else {
+                    loaded.Warnings.Add(imgErr);
+                }
+            }
+
+            skin = loaded;
+            return true;
+        }
+
+        internal static int EstimateElementSubPrimitives(SkinElement el) {
+            if (el == null) return 0;
+            string t = (el.Type ?? "").Trim().ToLowerInvariant();
+            if (t == "bar" && el.Segments > 0) return Math.Min(SkinSecurity.MaxBarSegments, el.Segments);
+            if (t == "ring" && el.Ticks > 0) return 1 + Math.Min(SkinSecurity.MaxRingTicks, el.Ticks);
+            if (t == "dots") return Math.Max(1, Math.Min(SkinSecurity.MaxDotCols, el.Cols)) * Math.Max(1, Math.Min(SkinSecurity.MaxDotRows, el.Rows));
+            if (t == "brackets") return 8;
+            if (t == "polyline") {
+                if (String.IsNullOrWhiteSpace(el.Points)) return 1;
+                int n = el.Points.Split(new[] { ' ', ';', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Length;
+                return Math.Max(1, Math.Min(64, n));
+            }
+            if (t == "wave") return 96;
+            return 1;
+        }
+
+        static bool ValidateAndNormalize(SkinDocument doc, List<string> warnings, out string error) {
+            error = null;
+            if (doc.Schema != 1) {
+                error = "不支持的皮肤 Schema 版本（仅支持 schema: 1）";
+                return false;
+            }
+            if (String.IsNullOrWhiteSpace(doc.Name)) doc.Name = Path.GetFileNameWithoutExtension(doc.Id ?? "custom-skin");
+            doc.Name = SkinSecurity.SanitizeUntrustedText(doc.Name, 48);
+            doc.Id = SkinSecurity.SanitizeUntrustedText(String.IsNullOrWhiteSpace(doc.Id) ? doc.Name : doc.Id, 48);
+            doc.Category = SkinSecurity.SanitizeUntrustedText(String.IsNullOrWhiteSpace(doc.Category) ? "card" : doc.Category, 24).ToLowerInvariant();
+            doc.Tag = SkinSecurity.SanitizeUntrustedText(doc.Tag ?? "", 32);
+            doc.Description = SkinSecurity.SanitizeUntrustedText(doc.Description ?? "", 160);
+            if (doc.Canvas == null) doc.Canvas = new SkinCanvas();
+            if (doc.Layout == null) doc.Layout = new SkinLayout();
+            if (doc.Elements == null) doc.Elements = new List<SkinElement>();
+            if (doc.DeviceTemplate == null) doc.DeviceTemplate = new List<SkinElement>();
+
+            // Strict finite float check on canvas
+            if (!SkinSecurity.IsFinite(doc.Canvas.CornerRadius) || !SkinSecurity.IsFinite(doc.Canvas.BorderWidth) || !SkinSecurity.IsFinite(doc.Canvas.GradientAngle)) {
+                error = "canvas 包含非法的 NaN/Infinity 数值";
+                return false;
+            }
+            doc.Canvas.Padding = Math.Max(0, Math.Min(64, doc.Canvas.Padding));
+            doc.Canvas.CornerRadius = Math.Max(0f, Math.Min(128f, doc.Canvas.CornerRadius));
+            doc.Canvas.BorderWidth = Math.Max(0f, Math.Min(8f, doc.Canvas.BorderWidth));
+            doc.Canvas.ShadowOpacity = Math.Max(0, Math.Min(100, doc.Canvas.ShadowOpacity));
+            Color tmp;
+            if (!String.IsNullOrWhiteSpace(doc.Canvas.Background) && !SkinColorParser.TryParseHex(doc.Canvas.Background, out tmp)) {
+                error = "canvas.background 颜色格式无效（请使用 #RRGGBB、#RRGGBBAA 或 transparent）: " + doc.Canvas.Background;
+                return false;
+            }
+            if (!String.IsNullOrWhiteSpace(doc.Canvas.BackgroundEnd) && !SkinColorParser.TryParseHex(doc.Canvas.BackgroundEnd, out tmp)) {
+                error = "canvas.backgroundEnd 颜色格式无效: " + doc.Canvas.BackgroundEnd;
+                return false;
+            }
+            if (!String.IsNullOrWhiteSpace(doc.Canvas.InnerHighlightColor) && !SkinColorParser.TryParseHex(doc.Canvas.InnerHighlightColor, out tmp)) {
+                error = "canvas.innerHighlightColor 颜色格式无效: " + doc.Canvas.InnerHighlightColor;
+                return false;
+            }
+            if (!String.IsNullOrWhiteSpace(doc.Canvas.BorderColor) && !SkinColorParser.TryParseHex(doc.Canvas.BorderColor, out tmp)) {
+                error = "canvas.borderColor 颜色格式无效: " + doc.Canvas.BorderColor;
+                return false;
+            }
+
+            string mode = (doc.Layout.Mode ?? "horizontal").Trim().ToLowerInvariant();
+            if (Array.IndexOf(ValidLayoutModes, mode) < 0) {
+                error = "layout.mode 无效（可选 horizontal / vertical / grid / absolute）: " + doc.Layout.Mode;
+                return false;
+            }
+            doc.Layout.Mode = mode;
+            doc.Layout.ItemWidth = Math.Max(24, Math.Min(640, doc.Layout.ItemWidth > 0 ? doc.Layout.ItemWidth : 108));
+            doc.Layout.ItemHeight = Math.Max(18, Math.Min(320, doc.Layout.ItemHeight > 0 ? doc.Layout.ItemHeight : 36));
+            doc.Layout.Gap = Math.Max(0, Math.Min(48, doc.Layout.Gap));
+            doc.Layout.Columns = Math.Max(1, Math.Min(4, doc.Layout.Columns > 0 ? doc.Layout.Columns : 2));
+            doc.Layout.MaxDevices = Math.Max(1, Math.Min(SkinSecurity.MaxDevices, doc.Layout.MaxDevices > 0 ? doc.Layout.MaxDevices : 4));
+            doc.Layout.HeaderHeight = Math.Max(0, Math.Min(SkinSecurity.MaxHeaderHeight, doc.Layout.HeaderHeight));
+            doc.Layout.FooterHeight = Math.Max(0, Math.Min(SkinSecurity.MaxFooterHeight, doc.Layout.FooterHeight));
+            if (String.IsNullOrWhiteSpace(doc.Layout.EmptyText)) doc.Layout.EmptyText = "暂无在线外设";
+            doc.Layout.EmptyText = SkinSecurity.SanitizeUntrustedText(doc.Layout.EmptyText, 64);
+
+            if (mode == "absolute") {
+                if (doc.Canvas.Width < 32 || doc.Canvas.Width > SkinSecurity.MaxCanvasDimension ||
+                    doc.Canvas.Height < 20 || doc.Canvas.Height > SkinSecurity.MaxCanvasDimension) {
+                    error = "absolute 模式要求 canvas.width (32..2048) 与 canvas.height (20..2048)";
+                    return false;
+                }
+            } else {
+                doc.Canvas.Width = Math.Max(0, Math.Min(SkinSecurity.MaxCanvasDimension, doc.Canvas.Width));
+                doc.Canvas.Height = Math.Max(0, Math.Min(SkinSecurity.MaxCanvasDimension, doc.Canvas.Height));
+            }
+
+            int totalTemplates = doc.Elements.Count + doc.DeviceTemplate.Count;
+            if (totalTemplates == 0) {
+                error = "皮肤至少需要定义一个 elements 或 deviceTemplate 元素";
+                return false;
+            }
+            if (totalTemplates > SkinSecurity.MaxElements) {
+                error = "皮肤元素总数超过上限 (" + SkinSecurity.MaxElements + ")";
+                return false;
+            }
+            int worstPrimitives = doc.Elements.Count + doc.DeviceTemplate.Count * doc.Layout.MaxDevices;
+            if (worstPrimitives > SkinSecurity.MaxExpandedPrimitives) {
+                error = "皮肤展开后图元数量超过安全上限 (" + worstPrimitives + " > " + SkinSecurity.MaxExpandedPrimitives + ")";
+                return false;
+            }
+
+            if (!ValidateElementList(doc.Elements, "elements", warnings, out error)) return false;
+            if (!ValidateElementList(doc.DeviceTemplate, "deviceTemplate", warnings, out error)) return false;
+
+            // Global sub-primitive DoS budget check (accounts for bar.segments, ring.ticks, dots cols*rows, brackets)
+            int rootSubCost = 0;
+            for (int i = 0; i < doc.Elements.Count; i++) rootSubCost += EstimateElementSubPrimitives(doc.Elements[i]);
+            int tplSubCost = 0;
+            for (int i = 0; i < doc.DeviceTemplate.Count; i++) tplSubCost += EstimateElementSubPrimitives(doc.DeviceTemplate[i]);
+            int totalSubPrimitives = rootSubCost + tplSubCost * doc.Layout.MaxDevices;
+            if (totalSubPrimitives > SkinSecurity.MaxExpandedSubPrimitives) {
+                error = "皮肤展开后子图元总预算超限 (" + totalSubPrimitives + " > " + SkinSecurity.MaxExpandedSubPrimitives + ")";
+                return false;
+            }
+            return true;
+        }
+
+        static bool ValidateElementList(List<SkinElement> list, string field, List<string> warnings, out string error) {
+            error = null;
+            for (int i = 0; i < list.Count; i++) {
+                var el = list[i];
+                if (el == null) { error = field + "[" + i + "] 不能为空"; return false; }
+                string t = (el.Type ?? "").Trim().ToLowerInvariant();
+                if (Array.IndexOf(ValidElementTypes, t) < 0) {
+                    error = field + "[" + i + "].type 无效: " + el.Type;
+                    return false;
+                }
+                el.Type = t;
+
+                if (!SkinSecurity.IsFinite(el.X) || !SkinSecurity.IsFinite(el.Y) || !SkinSecurity.IsFinite(el.Width) || !SkinSecurity.IsFinite(el.Height) ||
+                    !SkinSecurity.IsFinite(el.CornerRadius) || !SkinSecurity.IsFinite(el.GradientAngle) || !SkinSecurity.IsFinite(el.StrokeWidth) ||
+                    !SkinSecurity.IsFinite(el.FontSize) || !SkinSecurity.IsFinite(el.HaloWidth) || !SkinSecurity.IsFinite(el.SegmentGap) ||
+                    !SkinSecurity.IsFinite(el.StartAngle) || !SkinSecurity.IsFinite(el.SweepAngle) || !SkinSecurity.IsFinite(el.ArmLength) ||
+                    !SkinSecurity.IsFinite(el.DotSize) || !SkinSecurity.IsFinite(el.DotGap) || !SkinSecurity.IsFinite(el.Opacity) ||
+                    !SkinSecurity.IsFinite(el.Amplitude) || !SkinSecurity.IsFinite(el.Period) || !SkinSecurity.IsFinite(el.Phase) ||
+                    !SkinSecurity.IsFinite(el.BindFrom) || !SkinSecurity.IsFinite(el.BindTo)) {
+                    error = field + "[" + i + "] 包含非法的 NaN/Infinity 数值";
+                    return false;
+                }
+
+                string anc = (el.Anchor ?? "topLeft").Trim().ToLowerInvariant();
+                if (Array.IndexOf(ValidAnchors, anc) < 0) {
+                    warnings.Add(field + "[" + i + "].anchor 未知，已回退为 topLeft: " + el.Anchor);
+                    anc = "topleft";
+                }
+                el.Anchor = anc;
+
+                el.Opacity = Math.Max(0f, Math.Min(1f, el.Opacity));
+                el.HaloWidth = Math.Max(0f, Math.Min(SkinSecurity.MaxHaloWidth, el.HaloWidth));
+                el.FontSize = Math.Max(7f, Math.Min(96f, el.FontSize > 0 ? el.FontSize : 13f));
+                el.StrokeWidth = Math.Max(0.5f, Math.Min(16f, el.StrokeWidth > 0 ? el.StrokeWidth : 1f));
+                el.CornerRadius = Math.Max(0f, Math.Min(128f, el.CornerRadius));
+                el.Segments = Math.Max(0, Math.Min(SkinSecurity.MaxBarSegments, el.Segments));
+                el.SegmentGap = Math.Max(1f, Math.Min(12f, el.SegmentGap > 0f ? el.SegmentGap : 3f));
+                el.Ticks = Math.Max(0, Math.Min(SkinSecurity.MaxRingTicks, el.Ticks));
+                el.ArmLength = Math.Max(4f, Math.Min(48f, el.ArmLength > 0f ? el.ArmLength : 12f));
+                el.Cols = Math.Max(1, Math.Min(SkinSecurity.MaxDotCols, el.Cols > 0 ? el.Cols : 6));
+                el.Rows = Math.Max(1, Math.Min(SkinSecurity.MaxDotRows, el.Rows > 0 ? el.Rows : 3));
+                el.DotSize = Math.Max(1f, Math.Min(8f, el.DotSize > 0f ? el.DotSize : 2.5f));
+                el.DotGap = Math.Max(1f, Math.Min(16f, el.DotGap > 0f ? el.DotGap : 4f));
+                el.Amplitude = Math.Max(0.3f, Math.Min(64f, el.Amplitude > 0f ? el.Amplitude : 4f));
+                el.Period = Math.Max(4f, Math.Min(512f, el.Period > 2f ? el.Period : 24f));
+                el.Phase = Math.Max(0f, Math.Min(1f, el.Phase));
+
+                if (String.Equals(t, "polyline", StringComparison.Ordinal)) {
+                    if (String.IsNullOrWhiteSpace(el.Points)) {
+                        error = field + "[" + i + "].points 不能为空";
+                        return false;
+                    }
+                    el.Points = SkinSecurity.SanitizeUntrustedText(el.Points, 1024).Trim();
+                    int pointCount = el.Points.Split(new[] { ' ', ';', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Length;
+                    if (pointCount > 64) {
+                        error = field + "[" + i + "].points 顶点数超限（最多 64）: " + pointCount;
+                        return false;
+                    }
+                    if (pointCount < 2) {
+                        error = field + "[" + i + "].points 至少需要 2 个顶点";
+                        return false;
+                    }
+                }
+
+                if (!String.IsNullOrWhiteSpace(el.BindProp)) {
+                    string bp = el.BindProp.Trim().ToLowerInvariant();
+                    if (bp != "x" && bp != "y" && bp != "width" && bp != "w" && bp != "height" && bp != "h" && bp != "bottom" && bp != "right") {
+                        warnings.Add(field + "[" + i + "].bindProp 未知，已忽略: " + el.BindProp);
+                        el.BindProp = null;
+                    } else {
+                        el.BindProp = bp;
+                    }
+                }
+
+                string vw = (el.VisibleWhen ?? "any").Trim().ToLowerInvariant();
+                if (Array.IndexOf(ValidVisibleWhen, vw) < 0) {
+                    warnings.Add(field + "[" + i + "].visibleWhen 未知，已回退为 any: " + el.VisibleWhen);
+                    vw = "any";
+                }
+                el.VisibleWhen = vw;
+
+                if (!ValidateOptionalColor(el.Fill, field + "[" + i + "].fill", out error)) return false;
+                if (!ValidateOptionalColor(el.FillEnd, field + "[" + i + "].fillEnd", out error)) return false;
+                if (!ValidateOptionalColor(el.Stroke, field + "[" + i + "].stroke", out error)) return false;
+                if (!ValidateOptionalColor(el.Color, field + "[" + i + "].color", out error)) return false;
+                if (!ValidateOptionalColor(el.TrackColor, field + "[" + i + "].trackColor", out error)) return false;
+                if (!ValidateOptionalColor(el.LowColor, field + "[" + i + "].lowColor", out error)) return false;
+                if (!ValidateOptionalColor(el.ChargingColor, field + "[" + i + "].chargingColor", out error)) return false;
+                if (!ValidateOptionalColor(el.HaloColor, field + "[" + i + "].haloColor", out error)) return false;
+                if (el.ColorStops != null) {
+                    for (int s = 0; s < el.ColorStops.Count; s++) {
+                        var stop = el.ColorStops[s];
+                        Color c;
+                        if (stop == null || !SkinColorParser.TryParseHex(stop.Color, out c)) {
+                            error = field + "[" + i + "].colorStops[" + s + "].color 无效";
+                            return false;
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+
+        static bool ValidateOptionalColor(string raw, string path, out string error) {
+            error = null;
+            if (String.IsNullOrWhiteSpace(raw)) return true;
+            if (SkinColorParser.IsSemanticToken(raw)) return true;
+            Color c;
+            string probe = raw.Trim();
+            if (probe.StartsWith("kind:", StringComparison.OrdinalIgnoreCase)) {
+                string[] parts = probe.Substring(5).Split('|');
+                if (parts.Length < 1 || parts.Length > SkinColorParser.KindColorOrder.Length) {
+                    error = path + " 的 kind 颜色需 1~" + SkinColorParser.KindColorOrder.Length + " 段（mouse|keyboard|speaker|gamepad|headset|other）: " + raw;
+                    return false;
+                }
+                for (int k = 0; k < parts.Length; k++) {
+                    if (!SkinColorParser.TryParseHex(parts[k].Trim(), out c)) {
+                        error = path + " 的 kind 第 " + (k + 1) + " 段颜色无效（须为 #RRGGBB 或 #RRGGBBAA）: " + parts[k];
+                        return false;
+                    }
+                }
+                return true;
+            }
+            if (!SkinColorParser.TryParseHex(raw, out c)) {
+                error = path + " 颜色格式无效（请使用 #RRGGBB、#RRGGBBAA、transparent、auto/level/charging/low 或 kind:...）: " + raw;
+                return false;
+            }
+            return true;
+        }
+    }
+
+    internal static class SkinTemplateEngine {
+        internal static bool MatchesCondition(string visibleWhen, ApiDeviceSnapshot dev, int deviceIndex = 0) {
+            string mode = (visibleWhen ?? "any").Trim().ToLowerInvariant();
+            if (mode == "any" || mode.Length == 0) return true;
+            if (mode == "notfirst") return deviceIndex > 0;
+            if (dev == null) return mode == "offline";
+            if (mode == "online") return dev.Online;
+            if (mode == "offline") return !dev.Online;
+            if (mode == "charging") return dev.Charging;
+            if (mode == "notcharging") return !dev.Charging;
+            if (mode == "low") return dev.Low || (dev.Percent.HasValue && dev.Percent.Value <= 15);
+            return true;
+        }
+
+        internal static string Expand(string template, ApiDeviceSnapshot dev, ApiSnapshot snap, int deviceIndex = 0) {
+            if (String.IsNullOrEmpty(template)) return "";
+            var sb = new StringBuilder(template.Length + 16);
+            int i = 0;
+            while (i < template.Length) {
+                char c = template[i];
+                if (c == '{') {
+                    if (i + 1 < template.Length && template[i + 1] == '{') {
+                        sb.Append('{');
+                        i += 2;
+                        continue;
+                    }
+                    int close = template.IndexOf('}', i + 1);
+                    if (close > i + 1) {
+                        string key = template.Substring(i + 1, close - i - 1);
+                        sb.Append(ResolveToken(key, dev, snap, deviceIndex));
+                        i = close + 1;
+                        continue;
+                    }
+                } else if (c == '}' && i + 1 < template.Length && template[i + 1] == '}') {
+                    sb.Append('}');
+                    i += 2;
+                    continue;
+                }
+                sb.Append(c);
+                i++;
+            }
+            return SkinSecurity.SanitizeUntrustedText(sb.ToString(), 96);
+        }
+
+        static string ResolveToken(string key, ApiDeviceSnapshot dev, ApiSnapshot snap, int deviceIndex) {
+            string safeName = dev != null ? SkinSecurity.SanitizeUntrustedText(dev.Name ?? "设备", 32) : "";
+            string shortName = safeName.Length > 10 ? safeName.Substring(0, 9) + "…" : safeName;
+            string kind = dev != null ? (dev.Kind ?? "device").ToLowerInvariant() : "device";
+            string kindLabel = kind == "mouse" ? "鼠标" : kind == "keyboard" ? "键盘" : kind == "headset" ? "耳机" : kind == "speaker" ? "音箱" : kind == "gamepad" ? "手柄" : "外设";
+            string kindUpper = kind == "mouse" ? "MOUSE" : kind == "keyboard" ? "KEYBD" : (kind == "headset" || kind == "speaker") ? "AUDIO" : kind == "gamepad" ? "PAD" : "DEV";
+            string pctNum = (dev != null && dev.Percent.HasValue) ? dev.Percent.Value.ToString(CultureInfo.InvariantCulture) : "--";
+            string pctText = (dev != null && dev.Percent.HasValue) ? (dev.Percent.Value.ToString(CultureInfo.InvariantCulture) + "%") : "--";
+            string status = dev == null ? "离线" : dev.Charging ? "充电中" : !dev.Online ? "离线" : dev.Low ? "低电量" : "在线";
+            string rawTransport = dev != null ? SkinSecurity.SanitizeUntrustedText(dev.Transport ?? "", 16) : "";
+            string transportShort = FormatShortTransport(rawTransport);
+
+            int onlineCount = 0;
+            int chargingCount = 0;
+            int? minPercent = null;
+            if (snap != null && snap.Devices != null) {
+                for (int i = 0; i < snap.Devices.Count; i++) {
+                    var d = snap.Devices[i];
+                    if (d == null || String.Equals(d.Capability, "none", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (d.Online) onlineCount++;
+                    if (d.Charging) chargingCount++;
+                    if (d.Percent.HasValue && (!minPercent.HasValue || d.Percent.Value < minPercent.Value)) {
+                        minPercent = d.Percent.Value;
+                    }
+                }
+            }
+
+            switch (key) {
+                case "name": return safeName;
+                case "nameUpper": return safeName.ToUpperInvariant();
+                case "shortName": return shortName;
+                case "percent": return pctNum;
+                case "percentText": return pctText;
+                case "kind": return kind;
+                case "kindLabel": return kindLabel;
+                case "kindUpper": return kindUpper;
+                case "transport": return rawTransport;
+                case "transportShort": return transportShort;
+                case "status": return status;
+                case "chargingIcon": return (dev != null && dev.Charging) ? "⚡" : "";
+                case "deviceCount": return snap != null ? snap.DeviceCount.ToString(CultureInfo.InvariantCulture) : "0";
+                case "onlineCount": return onlineCount.ToString(CultureInfo.InvariantCulture);
+                case "onlineCount2": return onlineCount.ToString("00", CultureInfo.InvariantCulture);
+                case "chargingCount": return chargingCount.ToString(CultureInfo.InvariantCulture);
+                case "minPercentText": return minPercent.HasValue ? (minPercent.Value.ToString(CultureInfo.InvariantCulture) + "%") : "--";
+                case "index": return (deviceIndex + 1).ToString("00", CultureInfo.InvariantCulture);
+                case "appVersion": return snap != null ? SkinSecurity.SanitizeUntrustedText(snap.AppVersion ?? "", 24) : "";
+                default: return "{" + key + "}";
+            }
+        }
+
+        static string FormatShortTransport(string raw) {
+            if (String.IsNullOrWhiteSpace(raw)) return "WL";
+            string s = raw.Trim().ToLowerInvariant();
+            if (s.IndexOf("2.4", StringComparison.Ordinal) >= 0) return "2.4G";
+            if (s.IndexOf("blue", StringComparison.Ordinal) >= 0 || s.IndexOf("ble", StringComparison.Ordinal) >= 0 || s.IndexOf("蓝牙", StringComparison.Ordinal) >= 0) return "BLE";
+            if (s.IndexOf("usb", StringComparison.Ordinal) >= 0 || s.IndexOf("wired", StringComparison.Ordinal) >= 0 || s.IndexOf("有线", StringComparison.Ordinal) >= 0) return "USB";
+            return raw.Length > 5 ? raw.Substring(0, 5).ToUpperInvariant() : raw.ToUpperInvariant();
+        }
+    }
+}

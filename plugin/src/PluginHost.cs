@@ -1,0 +1,1058 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+using System.Security.AccessControl;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace MyFinderSkinWidget {
+    [DataContract]
+    internal sealed class PluginSettings {
+        [DataMember(Order = 1)] public int Schema = 1;
+        [DataMember(Order = 2)] public string SkinName = "bento-glass.json";
+        [DataMember(Order = 3)] public double AnchorXRatio = 0.92;
+        [DataMember(Order = 4)] public double AnchorYRatio = 0.08;
+        [DataMember(Order = 5)] public string MonitorDeviceName = "";
+        [DataMember(Order = 6)] public bool ClickThrough;
+        [DataMember(Order = 7)] public bool TopMost;
+        [DataMember(Order = 8)] public int OpacityPercent = 100;
+        [DataMember(Order = 9)] public string UpdateManifestUrl = "";
+        [DataMember(Order = 10)] public bool AutoCheckUpdate = true;
+
+        [OnDeserializing]
+        void OnDeserializing(StreamingContext context) {
+            Schema = 1;
+            SkinName = "bento-glass.json";
+            AnchorXRatio = 0.92;
+            AnchorYRatio = 0.08;
+            MonitorDeviceName = "";
+            OpacityPercent = 100;
+            UpdateManifestUrl = "";
+            AutoCheckUpdate = true;
+        }
+
+        internal void Normalize() {
+            Schema = 1;
+            if (!SkinSecurity.IsSafeRelativeAssetPath(SkinName) || !SkinName.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) {
+                SkinName = "bento-glass.json";
+            }
+            if (Double.IsNaN(AnchorXRatio) || Double.IsInfinity(AnchorXRatio)) AnchorXRatio = 0.92;
+            if (Double.IsNaN(AnchorYRatio) || Double.IsInfinity(AnchorYRatio)) AnchorYRatio = 0.08;
+            AnchorXRatio = Math.Max(0.0, Math.Min(1.0, AnchorXRatio));
+            AnchorYRatio = Math.Max(0.0, Math.Min(1.0, AnchorYRatio));
+            MonitorDeviceName = SkinSecurity.SanitizeUntrustedText(MonitorDeviceName ?? "", 64);
+            OpacityPercent = Math.Max(25, Math.Min(100, OpacityPercent));
+            UpdateManifestUrl = SkinSecurity.SanitizeUntrustedText(UpdateManifestUrl ?? "", 300);
+        }
+
+        internal static string DefaultUserSkinsDir {
+            get {
+                return Path.Combine(
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyFinderSkinWidget"),
+                    "skins");
+            }
+        }
+
+        internal static string DefaultPath {
+            get {
+                return Path.Combine(
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyFinderSkinWidget"),
+                    "settings.json");
+            }
+        }
+
+        internal static PluginSettings Load(string path) {
+            if (String.IsNullOrWhiteSpace(path) || !File.Exists(path)) return new PluginSettings();
+            try {
+                byte[] raw = File.ReadAllBytes(path);
+                if (raw.Length == 0 || raw.Length > 32768) return new PluginSettings();
+                int start = raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF ? 3 : 0;
+                var ser = new DataContractJsonSerializer(typeof(PluginSettings));
+                using (var ms = new MemoryStream(raw, start, raw.Length - start, false)) {
+                    var parsed = ser.ReadObject(ms) as PluginSettings;
+                    if (parsed == null) return new PluginSettings();
+                    parsed.Normalize();
+                    return parsed;
+                }
+            } catch (Exception ex) {
+                Debug.WriteLine("PluginSettings.Load: " + ex.Message);
+                return new PluginSettings();
+            }
+        }
+
+        internal const string SettingsWriteMutexName = @"Local\MyFinderSkinWidget_SettingsWrite";
+
+        internal static void SaveAtomic(string path, PluginSettings settings) {
+            if (String.IsNullOrWhiteSpace(path) || settings == null) return;
+            settings.Normalize();
+            string dir = Path.GetDirectoryName(path);
+            if (!String.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            string tmp = path + ".tmp." + Process.GetCurrentProcess().Id + "." + Guid.NewGuid().ToString("N").Substring(0, 6);
+            var ser = new DataContractJsonSerializer(typeof(PluginSettings));
+            Mutex writeLock = null;
+            bool acquired = false;
+            try {
+                try {
+                    writeLock = new Mutex(false, SettingsWriteMutexName);
+                    try {
+                        acquired = writeLock.WaitOne(1500);
+                    } catch (AbandonedMutexException) {
+                        acquired = true;
+                    }
+                } catch (Exception ex) {
+                    Debug.WriteLine("PluginSettings.SaveAtomic mutex: " + ex.Message);
+                }
+                using (var ms = new MemoryStream()) {
+                    ser.WriteObject(ms, settings);
+                    File.WriteAllBytes(tmp, ms.ToArray());
+                }
+                if (File.Exists(path)) {
+                    try {
+                        File.Replace(tmp, path, null, true);
+                        return;
+                    } catch (IOException) {
+                        File.Copy(tmp, path, true);
+                        File.Delete(tmp);
+                        return;
+                    }
+                }
+                File.Move(tmp, path);
+            } finally {
+                if (File.Exists(tmp)) {
+                    try { File.Delete(tmp); } catch (IOException) { /* best-effort cleanup */ }
+                }
+                if (acquired && writeLock != null) {
+                    try { writeLock.ReleaseMutex(); } catch (ApplicationException) { /* not owned */ }
+                }
+                if (writeLock != null) writeLock.Dispose();
+            }
+        }
+    }
+
+    internal sealed class SkinPluginContext : ApplicationContext {
+        internal const string ReloadEventName = @"Local\MyFinderSkinWidget_Cmd_Reload";
+        internal const string RescueEventName = @"Local\MyFinderSkinWidget_Cmd_Rescue";
+        internal const string ExitEventName = @"Local\MyFinderSkinWidget_Cmd_Exit";
+
+        [DllImport("user32.dll", SetLastError = true)]
+        static extern bool DestroyIcon(IntPtr hIcon);
+
+        readonly string builtInSkinsDir;
+        readonly string userSkinsDir;
+        readonly string settingsPath;
+        readonly PluginSettings settings;
+        readonly ContextMenuStrip menu = new ContextMenuStrip();
+        readonly LayeredSkinWindow window;
+        readonly LocalApiClient apiClient;
+        readonly System.Windows.Forms.Timer reloadDebounceTimer = new System.Windows.Forms.Timer { Interval = 220 };
+        readonly System.Windows.Forms.Timer settingsDebounceTimer = new System.Windows.Forms.Timer { Interval = 180 };
+        FileSystemWatcher builtInSkinWatcher;
+        FileSystemWatcher userSkinWatcher;
+        FileSystemWatcher settingsWatcher;
+        EventWaitHandle reloadCmdEvent;
+        EventWaitHandle rescueCmdEvent;
+        EventWaitHandle exitCmdEvent;
+        ManualResetEvent stopCmdWaiter;
+        Thread commandWaiterThread;
+        NotifyIcon trayIcon;
+        Icon ownedTrayIcon;
+        IntPtr ownedIconHandle = IntPtr.Zero;
+
+        LoadedSkin activeSkin;
+        ApiSnapshot latestSnapshot;
+        ApiConnectionState connectionState = ApiConnectionState.WaitingForApi;
+        string statusHint = "正在检测 MyFinder 本机接口…";
+        string reloadError = "";
+        bool disposed;
+
+        internal SkinPluginContext(string skinsDirectory, string userSkinsDirectory, string settingsFilePath, string sessionFilePath, string overrideSkinName, bool resetOnStart) {
+            builtInSkinsDir = Path.GetFullPath(skinsDirectory);
+            userSkinsDir = String.IsNullOrWhiteSpace(userSkinsDirectory) ? null : Path.GetFullPath(userSkinsDirectory);
+            settingsPath = settingsFilePath;
+            settings = PluginSettings.Load(settingsPath);
+            if (!String.IsNullOrWhiteSpace(overrideSkinName) && SkinSecurity.IsSafeRelativeAssetPath(overrideSkinName)) {
+                settings.SkinName = overrideSkinName.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? overrideSkinName : overrideSkinName + ".json";
+                PluginSettings.SaveAtomic(settingsPath, settings);
+            }
+            if (resetOnStart) {
+                settings.ClickThrough = false;
+                settings.AnchorXRatio = 0.5;
+                settings.AnchorYRatio = 0.2;
+                settings.MonitorDeviceName = Screen.PrimaryScreen != null ? Screen.PrimaryScreen.DeviceName : "";
+                PluginSettings.SaveAtomic(settingsPath, settings);
+            }
+
+            BuildContextMenu();
+            window = new LayeredSkinWindow(menu, settings.ClickThrough, settings.TopMost, settings.AnchorXRatio, settings.AnchorYRatio, settings.MonitorDeviceName, settings.OpacityPercent);
+            window.PositionCommitted += OnPositionCommitted;
+            window.RescueRequested += OnRescueRequested;
+            window.ReloadRequested += OnExternalReloadRequested;
+            window.ExitRequested += delegate { ExitThread(); };
+            window.TaskbarRecreated += RecreateTrayIcon;
+            window.SessionUnlocked += delegate { if (apiClient != null) apiClient.TriggerReconnect(); };
+
+            reloadDebounceTimer.Tick += delegate {
+                reloadDebounceTimer.Stop();
+                ReloadActiveSkin();
+            };
+            settingsDebounceTimer.Tick += delegate {
+                settingsDebounceTimer.Stop();
+                SyncExternalSettingsIfChanged();
+            };
+
+            LoadInitialSkin();
+            StartSkinWatchers();
+            StartSettingsWatcher();
+            RecreateTrayIcon();
+
+            window.Show();
+            PushViewState();
+            StartCommandListener();
+
+            apiClient = new LocalApiClient(sessionFilePath);
+            apiClient.SnapshotReceived += OnSnapshotReceived;
+            apiClient.StateChanged += OnConnectionStateChanged;
+            apiClient.Start();
+
+            if (settings.AutoCheckUpdate) StartSilentUpdateCheck();
+        }
+
+        System.Windows.Forms.Timer silentUpdateTimer;
+
+        void StartSilentUpdateCheck() {
+            silentUpdateTimer = new System.Windows.Forms.Timer { Interval = 9000 };
+            silentUpdateTimer.Tick += delegate {
+                silentUpdateTimer.Stop();
+                silentUpdateTimer.Dispose();
+                silentUpdateTimer = null;
+                UpdateForm.CheckSilently(settings.UpdateManifestUrl, trayIcon, null);
+            };
+            silentUpdateTimer.Start();
+        }
+
+        void StartCommandListener() {
+            try {
+                stopCmdWaiter = new ManualResetEvent(false);
+                reloadCmdEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ReloadEventName);
+                rescueCmdEvent = new EventWaitHandle(false, EventResetMode.AutoReset, RescueEventName);
+                exitCmdEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ExitEventName);
+                commandWaiterThread = new Thread(CommandWaiterLoop) {
+                    IsBackground = true,
+                    Name = "SkinPluginIpcWaiter"
+                };
+                commandWaiterThread.Start();
+            } catch (Exception ex) {
+                Debug.WriteLine("StartCommandListener: " + ex.Message);
+            }
+        }
+
+        void CommandWaiterLoop() {
+            var handles = new WaitHandle[] { stopCmdWaiter, reloadCmdEvent, rescueCmdEvent, exitCmdEvent };
+            while (!disposed) {
+                int idx;
+                try {
+                    idx = WaitHandle.WaitAny(handles);
+                } catch (ObjectDisposedException) {
+                    return;
+                } catch (AbandonedMutexException) {
+                    continue;
+                } catch (Exception ex) {
+                    Debug.WriteLine("CommandWaiterLoop: " + ex.Message);
+                    return;
+                }
+                if (idx == 0 || disposed) return;
+                if (idx == 1) MarshalToUiThread(OnExternalReloadRequested);
+                else if (idx == 2) MarshalToUiThread(OnRescueRequested);
+                else if (idx == 3) {
+                    MarshalToUiThread(delegate { ExitThread(); });
+                    return;
+                }
+            }
+        }
+
+        void MarshalToUiThread(Action action) {
+            if (disposed || action == null || window == null || window.IsDisposed || !window.IsHandleCreated) return;
+            try {
+                window.BeginInvoke((MethodInvoker)delegate {
+                    if (!disposed) action();
+                });
+            } catch (InvalidOperationException) {
+                // Window already closing
+            }
+        }
+
+        void StartSettingsWatcher() {
+            try {
+                if (String.IsNullOrWhiteSpace(settingsPath)) return;
+                string dir = Path.GetDirectoryName(settingsPath);
+                string file = Path.GetFileName(settingsPath);
+                if (String.IsNullOrEmpty(dir) || String.IsNullOrEmpty(file)) return;
+                Directory.CreateDirectory(dir);
+                var fsw = new FileSystemWatcher(dir, file) {
+                    IncludeSubdirectories = false,
+                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.CreationTime | NotifyFilters.Size
+                };
+                fsw.Changed += OnSettingsFileChanged;
+                fsw.Created += OnSettingsFileChanged;
+                fsw.Renamed += OnSettingsFileRenamed;
+                fsw.EnableRaisingEvents = true;
+                settingsWatcher = fsw;
+            } catch (Exception ex) {
+                Debug.WriteLine("StartSettingsWatcher: " + ex.Message);
+            }
+        }
+
+        void OnSettingsFileChanged(object sender, FileSystemEventArgs e) { ScheduleSettingsSyncOnUiThread(); }
+        void OnSettingsFileRenamed(object sender, RenamedEventArgs e) { ScheduleSettingsSyncOnUiThread(); }
+
+        void ScheduleSettingsSyncOnUiThread() {
+            MarshalToUiThread(delegate {
+                settingsDebounceTimer.Stop();
+                settingsDebounceTimer.Start();
+            });
+        }
+
+        void SyncExternalSettingsIfChanged() {
+            var refreshed = PluginSettings.Load(settingsPath);
+            bool changed = !String.Equals(settings.SkinName, refreshed.SkinName, StringComparison.OrdinalIgnoreCase)
+                || settings.ClickThrough != refreshed.ClickThrough
+                || settings.TopMost != refreshed.TopMost
+                || settings.OpacityPercent != refreshed.OpacityPercent;
+            if (!changed) return;
+            settings.SkinName = refreshed.SkinName;
+            settings.ClickThrough = refreshed.ClickThrough;
+            settings.TopMost = refreshed.TopMost;
+            settings.OpacityPercent = refreshed.OpacityPercent;
+            window.ApplyWindowOptions(settings.ClickThrough, settings.TopMost, settings.OpacityPercent);
+            ReloadActiveSkin();
+        }
+
+        void OnExternalReloadRequested() {
+            var refreshed = PluginSettings.Load(settingsPath);
+            settings.SkinName = refreshed.SkinName;
+            settings.ClickThrough = refreshed.ClickThrough;
+            settings.TopMost = refreshed.TopMost;
+            settings.OpacityPercent = refreshed.OpacityPercent;
+            window.ApplyWindowOptions(settings.ClickThrough, settings.TopMost, settings.OpacityPercent);
+            ReloadActiveSkin();
+        }
+
+        void LoadInitialSkin() {
+            string target = ResolveSkinPath(settings.SkinName);
+            if (!File.Exists(target)) {
+                string[] available = DiscoverSkins();
+                if (available.Length > 0) {
+                    settings.SkinName = available[0];
+                    target = ResolveSkinPath(settings.SkinName);
+                }
+            }
+            ReloadActiveSkin();
+        }
+
+        string ResolveSkinPath(string skinFileName) {
+            string name = skinFileName ?? "glass-minimal.json";
+            if (!String.IsNullOrEmpty(userSkinsDir)) {
+                string userPath = Path.Combine(userSkinsDir, name);
+                if (File.Exists(userPath)) return userPath;
+            }
+            return Path.Combine(builtInSkinsDir, name);
+        }
+
+        string[] DiscoverSkins() {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var names = new List<string>();
+            CollectSkinFiles(userSkinsDir, seen, names);
+            CollectSkinFiles(builtInSkinsDir, seen, names);
+            names.Sort(StringComparer.OrdinalIgnoreCase);
+            return names.ToArray();
+        }
+
+        static void CollectSkinFiles(string dir, HashSet<string> seen, List<string> names) {
+            if (String.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return;
+            string[] files = Directory.GetFiles(dir, "*.json", SearchOption.TopDirectoryOnly);
+            for (int i = 0; i < files.Length; i++) {
+                string name = Path.GetFileName(files[i]);
+                if (String.Equals(name, "skin.schema.json", StringComparison.OrdinalIgnoreCase)) continue;
+                if (seen.Add(name)) names.Add(name);
+            }
+        }
+
+        void ReloadActiveSkin() {
+            string path = ResolveSkinPath(settings.SkinName);
+            LoadedSkin next;
+            string err;
+            if (SkinLoader.TryLoadFromFile(path, out next, out err)) {
+                var prev = activeSkin;
+                activeSkin = next;
+                reloadError = "";
+                if (prev != null) prev.Dispose();
+            } else {
+                reloadError = err ?? "皮肤加载失败";
+            }
+            UpdateTrayTooltip();
+            PushViewState();
+        }
+
+        void StartSkinWatchers() {
+            builtInSkinWatcher = CreateDirectoryWatcher(builtInSkinsDir);
+            if (!String.IsNullOrEmpty(userSkinsDir) && !String.Equals(userSkinsDir, builtInSkinsDir, StringComparison.OrdinalIgnoreCase)) {
+                try { Directory.CreateDirectory(userSkinsDir); } catch (Exception ex) { Debug.WriteLine("Create userSkinsDir: " + ex.Message); }
+                userSkinWatcher = CreateDirectoryWatcher(userSkinsDir);
+            }
+        }
+
+        FileSystemWatcher CreateDirectoryWatcher(string dir) {
+            try {
+                if (String.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return null;
+                var fsw = new FileSystemWatcher(dir) {
+                    IncludeSubdirectories = true,
+                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.CreationTime | NotifyFilters.Size
+                };
+                fsw.Changed += OnSkinDirChanged;
+                fsw.Created += OnSkinDirChanged;
+                fsw.Renamed += OnSkinDirRenamed;
+                fsw.Error += delegate { ScheduleReloadOnUiThread(); };
+                fsw.EnableRaisingEvents = true;
+                return fsw;
+            } catch (Exception ex) {
+                Debug.WriteLine("CreateDirectoryWatcher: " + ex.Message);
+                return null;
+            }
+        }
+
+        void OnSkinDirChanged(object sender, FileSystemEventArgs e) { ScheduleReloadOnUiThread(); }
+        void OnSkinDirRenamed(object sender, RenamedEventArgs e) { ScheduleReloadOnUiThread(); }
+
+        void ScheduleReloadOnUiThread() {
+            if (disposed || window == null || window.IsDisposed || !window.IsHandleCreated) return;
+            try {
+                window.BeginInvoke((MethodInvoker)delegate {
+                    if (disposed) return;
+                    reloadDebounceTimer.Stop();
+                    reloadDebounceTimer.Start();
+                });
+            } catch (InvalidOperationException) {
+                // Window closing during hot-reload notification
+            }
+        }
+
+        void OnSnapshotReceived(ApiSnapshot snap) {
+            if (disposed || window == null || window.IsDisposed || !window.IsHandleCreated) return;
+            try {
+                window.BeginInvoke((MethodInvoker)delegate {
+                    if (disposed) return;
+                    latestSnapshot = snap;
+                    connectionState = ApiConnectionState.Connected;
+                    statusHint = "已连接";
+                    UpdateTrayTooltip();
+                    PushViewState();
+                });
+            } catch (InvalidOperationException) {
+                // Window already closing
+            }
+        }
+
+        void OnConnectionStateChanged(ApiConnectionState state, string hint) {
+            if (disposed || window == null || window.IsDisposed || !window.IsHandleCreated) return;
+            try {
+                window.BeginInvoke((MethodInvoker)delegate {
+                    if (disposed) return;
+                    connectionState = state;
+                    statusHint = hint ?? "";
+                    UpdateTrayTooltip();
+                    PushViewState();
+                });
+            } catch (InvalidOperationException) {
+                // Window already closing
+            }
+        }
+
+        void OnPositionCommitted(double rx, double ry, string mon) {
+            settings.AnchorXRatio = rx;
+            settings.AnchorYRatio = ry;
+            settings.MonitorDeviceName = mon ?? "";
+            SaveSettingsSafe();
+        }
+
+        void OnRescueRequested() {
+            settings.ClickThrough = false;
+            settings.AnchorXRatio = 0.5;
+            settings.AnchorYRatio = 0.2;
+            settings.MonitorDeviceName = Screen.PrimaryScreen != null ? Screen.PrimaryScreen.DeviceName : "";
+            SaveSettingsSafe();
+            window.ResetPositionAndUnlock();
+            UpdateTrayTooltip();
+        }
+
+        void PushViewState() {
+            if (window != null && !window.IsDisposed) {
+                window.ApplyViewState(activeSkin, latestSnapshot, connectionState, statusHint, reloadError);
+            }
+        }
+
+        void SaveSettingsSafe() {
+            try {
+                PluginSettings.SaveAtomic(settingsPath, settings);
+            } catch (Exception ex) {
+                Debug.WriteLine("SaveSettingsSafe: " + ex.Message);
+            }
+        }
+
+        void BuildContextMenu() {
+            PluginContextMenu.Apply(menu);
+            menu.Opening += delegate {
+                menu.Items.Clear();
+
+                var skinsSub = new ToolStripMenuItem("切换透明皮肤");
+                string[] allSkins = DiscoverSkins();
+                for (int i = 0; i < allSkins.Length; i++) {
+                    string file = allSkins[i];
+                    var item = new ToolStripMenuItem(Path.GetFileNameWithoutExtension(file)) {
+                        Checked = String.Equals(file, settings.SkinName, StringComparison.OrdinalIgnoreCase)
+                    };
+                    item.Click += delegate {
+                        settings.SkinName = file;
+                        SaveSettingsSafe();
+                        ReloadActiveSkin();
+                    };
+                    skinsSub.DropDownItems.Add(item);
+                }
+                if (allSkins.Length == 0) {
+                    skinsSub.DropDownItems.Add(new ToolStripMenuItem("（skins 目录暂无皮肤）") { Enabled = false });
+                }
+                menu.Items.Add(skinsSub);
+
+                var reloadItem = new ToolStripMenuItem("重新加载皮肤");
+                reloadItem.Click += delegate { ReloadActiveSkin(); };
+                menu.Items.Add(reloadItem);
+
+                var openDirItem = new ToolStripMenuItem("打开自定义皮肤目录");
+                openDirItem.Click += delegate {
+                    try {
+                        string dirToOpen = !String.IsNullOrEmpty(userSkinsDir) ? userSkinsDir : builtInSkinsDir;
+                        Directory.CreateDirectory(dirToOpen);
+                        string builtInSchema = Path.Combine(builtInSkinsDir, "skin.schema.json");
+                        string destSchema = Path.Combine(dirToOpen, "skin.schema.json");
+                        if (File.Exists(builtInSchema) && !File.Exists(destSchema)) File.Copy(builtInSchema, destSchema, false);
+                        string explorerExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+                        Process.Start(new ProcessStartInfo { FileName = explorerExe, Arguments = "\"" + dirToOpen + "\"", UseShellExecute = false });
+                    } catch (Exception ex) {
+                        Debug.WriteLine("Open skins dir: " + ex.Message);
+                    }
+                };
+                menu.Items.Add(openDirItem);
+
+                var updateItem = new ToolStripMenuItem("检查皮肤包更新…");
+                updateItem.Click += delegate {
+                    string target = !String.IsNullOrEmpty(userSkinsDir) ? userSkinsDir : PluginSettings.DefaultUserSkinsDir;
+                    UpdateForm.ShowUpdate(window, settings.UpdateManifestUrl, target,
+                        delegate { ReloadActiveSkin(); }, trayIcon);
+                };
+                menu.Items.Add(updateItem);
+
+                menu.Items.Add(new ToolStripSeparator());
+
+                var ctItem = new ToolStripMenuItem("锁定位置（鼠标穿透）") { Checked = settings.ClickThrough };
+                ctItem.Click += delegate {
+                    settings.ClickThrough = !settings.ClickThrough;
+                    SaveSettingsSafe();
+                    window.ApplyWindowOptions(settings.ClickThrough, settings.TopMost, settings.OpacityPercent);
+                    UpdateTrayTooltip();
+                };
+                menu.Items.Add(ctItem);
+
+                var topItem = new ToolStripMenuItem("总在最前") { Checked = settings.TopMost };
+                topItem.Click += delegate {
+                    settings.TopMost = !settings.TopMost;
+                    SaveSettingsSafe();
+                    window.ApplyWindowOptions(settings.ClickThrough, settings.TopMost, settings.OpacityPercent);
+                };
+                menu.Items.Add(topItem);
+
+                var resetItem = new ToolStripMenuItem("归位并解锁");
+                resetItem.Click += delegate { OnRescueRequested(); };
+                menu.Items.Add(resetItem);
+
+                menu.Items.Add(new ToolStripSeparator());
+
+                var reconnectItem = new ToolStripMenuItem("重连 MyFinder 本机接口");
+                reconnectItem.Click += delegate { if (apiClient != null) apiClient.TriggerReconnect(); };
+                menu.Items.Add(reconnectItem);
+
+                var helpItem = new ToolStripMenuItem("如何开启本机只读开放接口…");
+                helpItem.Click += delegate {
+                    MessageBox.Show(
+                        "本插件通过 MyFinder 主程序的本机只读开放接口（127.0.0.1 SSE）获取实时电量，不触碰外设驱动。\n\n"
+                        + "开启步骤：\n"
+                        + "1. 打开 MyFinder Device Battery「控制中心 → 设置」\n"
+                        + "2. 开启「本机只读开放接口（JSON-RPC 2.0）」\n"
+                        + "3. 本插件会在 1–3 秒内自动连接并刷新皮肤。\n\n"
+                        + "鼠标穿透时，按住 Ctrl + 左 Alt 悬停在皮肤上可临时拖动，或右键本托盘图标解锁。",
+                        "MyFinder 透明皮肤插件", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                };
+                menu.Items.Add(helpItem);
+
+                menu.Items.Add(new ToolStripSeparator());
+                var exitItem = new ToolStripMenuItem("退出透明皮肤插件");
+                exitItem.Click += delegate { ExitThread(); };
+                menu.Items.Add(exitItem);
+                PluginContextMenu.SyncMenuTheme(menu);
+            };
+        }
+
+        void RecreateTrayIcon() {
+            if (disposed) return;
+            DisposeTrayIcon();
+            ownedTrayIcon = CreatePluginTrayIcon(out ownedIconHandle);
+            trayIcon = new NotifyIcon {
+                Icon = ownedTrayIcon,
+                ContextMenuStrip = menu,
+                Visible = true
+            };
+            trayIcon.DoubleClick += delegate { OnRescueRequested(); };
+            UpdateTrayTooltip();
+        }
+
+        void UpdateTrayTooltip() {
+            if (trayIcon == null) return;
+            string skinLabel = activeSkin != null && activeSkin.Document != null ? activeSkin.Document.Name : settings.SkinName;
+            string stateLabel = connectionState == ApiConnectionState.Connected ? "已连接"
+                : connectionState == ApiConnectionState.WaitingForApi ? "等待本机接口"
+                : connectionState == ApiConnectionState.Unauthorized ? "令牌失效"
+                : "离线重连中";
+            string text = "MyFinder 皮肤 · " + skinLabel + " (" + stateLabel + ")";
+            if (!String.IsNullOrEmpty(reloadError)) text = "MyFinder 皮肤错误 · " + skinLabel;
+            if (text.Length > 63) text = text.Substring(0, 62) + "…";
+            trayIcon.Text = text;
+        }
+
+        static Icon CreatePluginTrayIcon(out IntPtr handle) {
+            using (var bmp = new Bitmap(32, 32, PixelFormat.Format32bppPArgb))
+            using (var g = Graphics.FromImage(bmp)) {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.Clear(Color.Transparent);
+                using (var bg = new SolidBrush(Color.FromArgb(235, 16, 24, 38))) g.FillEllipse(bg, 2, 2, 28, 28);
+                using (var ring = new Pen(Color.FromArgb(255, 56, 189, 248), 3f)) g.DrawArc(ring, 5, 5, 22, 22, -90, 270);
+                using (var dot = new SolidBrush(Color.FromArgb(255, 34, 197, 94))) g.FillEllipse(dot, 12, 12, 8, 8);
+                handle = bmp.GetHicon();
+                return Icon.FromHandle(handle);
+            }
+        }
+
+        void DisposeTrayIcon() {
+            if (trayIcon != null) {
+                trayIcon.Visible = false;
+                trayIcon.Dispose();
+                trayIcon = null;
+            }
+            if (ownedTrayIcon != null) {
+                ownedTrayIcon.Dispose();
+                ownedTrayIcon = null;
+            }
+            if (ownedIconHandle != IntPtr.Zero) {
+                DestroyIcon(ownedIconHandle);
+                ownedIconHandle = IntPtr.Zero;
+            }
+        }
+
+        protected override void Dispose(bool disposing) {
+            if (disposed) return;
+            disposed = true;
+            if (disposing) {
+                if (stopCmdWaiter != null) {
+                    try { stopCmdWaiter.Set(); } catch (ObjectDisposedException ex) { Debug.WriteLine("stopCmdWaiter.Set: " + ex.Message); }
+                }
+                if (commandWaiterThread != null && commandWaiterThread.IsAlive) {
+                    try { commandWaiterThread.Join(500); } catch (Exception ex) { Debug.WriteLine("commandWaiterThread.Join: " + ex.Message); }
+                    commandWaiterThread = null;
+                }
+                if (stopCmdWaiter != null) { stopCmdWaiter.Dispose(); stopCmdWaiter = null; }
+                if (reloadCmdEvent != null) { reloadCmdEvent.Dispose(); reloadCmdEvent = null; }
+                if (rescueCmdEvent != null) { rescueCmdEvent.Dispose(); rescueCmdEvent = null; }
+                if (exitCmdEvent != null) { exitCmdEvent.Dispose(); exitCmdEvent = null; }
+                reloadDebounceTimer.Stop();
+                reloadDebounceTimer.Dispose();
+                settingsDebounceTimer.Stop();
+                settingsDebounceTimer.Dispose();
+                if (settingsWatcher != null) {
+                    settingsWatcher.EnableRaisingEvents = false;
+                    settingsWatcher.Dispose();
+                    settingsWatcher = null;
+                }
+                if (builtInSkinWatcher != null) {
+                    builtInSkinWatcher.EnableRaisingEvents = false;
+                    builtInSkinWatcher.Dispose();
+                    builtInSkinWatcher = null;
+                }
+                if (userSkinWatcher != null) {
+                    userSkinWatcher.EnableRaisingEvents = false;
+                    userSkinWatcher.Dispose();
+                    userSkinWatcher = null;
+                }
+                if (apiClient != null) apiClient.Dispose();
+                DisposeTrayIcon();
+                if (window != null && !window.IsDisposed) {
+                    window.Close();
+                    window.Dispose();
+                }
+                if (activeSkin != null) {
+                    activeSkin.Dispose();
+                    activeSkin = null;
+                }
+                menu.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+    }
+
+    internal static class Program {
+        delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+        static void SignalRunningInstance(string eventName, uint windowMessage) {
+            EventWaitHandle ev = null;
+            try {
+                if (EventWaitHandle.TryOpenExisting(eventName, EventWaitHandleRights.Modify, out ev)) {
+                    if (ev.Set()) return;
+                }
+            } catch (Exception ex) {
+                Debug.WriteLine("SignalRunningInstance event: " + ex.Message);
+            } finally {
+                if (ev != null) ev.Dispose();
+            }
+            if (windowMessage == 0) return;
+            uint selfPid = (uint)Process.GetCurrentProcess().Id;
+            var pids = new HashSet<uint>();
+            Process[] procs = null;
+            try {
+                procs = Process.GetProcessesByName("MyFinderSkinWidget");
+                for (int i = 0; i < procs.Length; i++) {
+                    try {
+                        uint pid = (uint)procs[i].Id;
+                        if (pid != selfPid) pids.Add(pid);
+                    } catch (Exception ex) {
+                        Debug.WriteLine("SignalRunningInstance pid: " + ex.Message);
+                    }
+                }
+            } catch (Exception ex) {
+                Debug.WriteLine("SignalRunningInstance procs: " + ex.Message);
+            } finally {
+                if (procs != null) {
+                    for (int i = 0; i < procs.Length; i++) {
+                        try { procs[i].Dispose(); } catch (Exception ex) { Debug.WriteLine("SignalRunningInstance dispose: " + ex.Message); }
+                    }
+                }
+            }
+            if (pids.Count == 0) return;
+            EnumWindows(delegate(IntPtr hWnd, IntPtr lParam) {
+                uint pid;
+                GetWindowThreadProcessId(hWnd, out pid);
+                if (pids.Contains(pid)) PostMessage(hWnd, windowMessage, IntPtr.Zero, IntPtr.Zero);
+                return true;
+            }, IntPtr.Zero);
+        }
+
+        [STAThread]
+        static int Main(string[] args) {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+
+            string skinsDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "skins");
+            bool customSkinsDirSpecified = false;
+            string skinName = null;
+            string sessionPath = null;
+            string previewDir = null;
+            string skinPreview = null;
+            string skinPreviewOut = null;
+            string updateSelfTest = null;
+            string updateSelfTestOut = null;
+            string updateUi = null;
+            string updateUiOut = null;
+            bool resetOnStart = false;
+            bool exitRunning = false;
+
+            for (int i = 0; i < args.Length; i++) {
+                string a = args[i];
+                if (a == "--reset") resetOnStart = true;
+                else if (a == "--exit") exitRunning = true;
+                else if (a == "--skins-dir" && i + 1 < args.Length) { skinsDir = args[++i]; customSkinsDirSpecified = true; }
+                else if (a == "--skin" && i + 1 < args.Length) skinName = args[++i];
+                else if (a == "--session" && i + 1 < args.Length) sessionPath = args[++i];
+                else if (a == "--preview" && i + 1 < args.Length) previewDir = args[++i];
+                else if (a == "--skin-preview" && i + 1 < args.Length) skinPreview = args[++i];
+                else if (a == "--skin-preview-out" && i + 1 < args.Length) skinPreviewOut = args[++i];
+                else if (a == "--update-selftest" && i + 1 < args.Length) updateSelfTest = args[++i];
+                else if (a == "--update-selftest-out" && i + 1 < args.Length) updateSelfTestOut = args[++i];
+                else if (a == "--update-ui" && i + 1 < args.Length) updateUi = args[++i];
+                else if (a == "--update-ui-out" && i + 1 < args.Length) updateUiOut = args[++i];
+            }
+
+            if (!String.IsNullOrEmpty(updateUi)) {
+                return UpdateForm.ShowStandalone(updateUi, String.IsNullOrWhiteSpace(updateUiOut)
+                    ? PluginSettings.DefaultUserSkinsDir : updateUiOut);
+            }
+
+            if (!String.IsNullOrEmpty(updateSelfTest)) {
+                return RunUpdateSelfTest(updateSelfTest, updateSelfTestOut);
+            }
+
+            if (exitRunning) {
+                SignalRunningInstance(SkinPluginContext.ExitEventName, LayeredSkinWindow.ExitMessageId);
+                return 0;
+            }
+
+            if (!String.IsNullOrEmpty(skinPreview)) {
+                return RenderSingleSkin(skinPreview, String.IsNullOrEmpty(skinPreviewOut) ? Path.Combine(Path.GetTempPath(), "mfdb-skin-preview") : skinPreviewOut);
+            }
+
+            if (!String.IsNullOrEmpty(previewDir)) {
+                return RenderPreviewSheet(skinsDir, previewDir);
+            }
+
+            bool createdNew;
+            using (var mutex = new Mutex(true, @"Local\MyFinderSkinWidget_SingleInstance", out createdNew)) {
+                if (!createdNew) {
+                    if (!String.IsNullOrWhiteSpace(skinName) && SkinSecurity.IsSafeRelativeAssetPath(skinName)) {
+                        string normalized = skinName.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? skinName : skinName + ".json";
+                        var cur = PluginSettings.Load(PluginSettings.DefaultPath);
+                        cur.SkinName = normalized;
+                        PluginSettings.SaveAtomic(PluginSettings.DefaultPath, cur);
+                        SignalRunningInstance(SkinPluginContext.ReloadEventName, LayeredSkinWindow.ReloadMessageId);
+                        return 0;
+                    }
+                    // Second launch rescues an existing click-through or off-screen instance!
+                    SignalRunningInstance(SkinPluginContext.RescueEventName, LayeredSkinWindow.RescueMessageId);
+                    return 0;
+                }
+                string userSkinsDir = customSkinsDirSpecified ? null : PluginSettings.DefaultUserSkinsDir;
+                using (var ctx = new SkinPluginContext(skinsDir, userSkinsDir, PluginSettings.DefaultPath, sessionPath, skinName, resetOnStart)) {
+                    Application.Run(ctx);
+                }
+            }
+            return 0;
+        }
+
+        internal static int RenderPreviewSheet(string skinsDir, string outDir) {
+            Directory.CreateDirectory(outDir);
+            var sampleSnap = new ApiSnapshot {
+                Schema = 1,
+                AppVersion = "1.4.1-beta.8",
+                DeviceCount = 4,
+                Devices = new List<ApiDeviceSnapshot> {
+                    new ApiDeviceSnapshot { Id = "m1", Name = "ATK A9 Air+", Kind = "mouse", Transport = "2.4 GHz", Capability = "battery", Percent = 94, Fresh = true, Online = true },
+                    new ApiDeviceSnapshot { Id = "h1", Name = "ROG Delta II", Kind = "headset", Transport = "2.4 GHz", Capability = "battery", Percent = 58, Fresh = true, Charging = true, Online = true },
+                    new ApiDeviceSnapshot { Id = "k1", Name = "VGN Neon75 Air", Kind = "keyboard", Transport = "2.4 GHz", Capability = "battery", Percent = 14, Fresh = true, Low = true, Online = true },
+                    new ApiDeviceSnapshot { Id = "g1", Name = "Xbox Controller", Kind = "gamepad", Transport = "Bluetooth", Capability = "battery", Percent = 76, Fresh = true, Online = true }
+                }
+            };
+
+            string[] preferredCards = {
+                "bento-glass.json", "daylight-glass.json", "nothing-matrix.json",
+                "analog-rack.json", "cyber-telemetry.json", "mond-minimal.json"
+            };
+            var cardSkins = new List<LoadedSkin>();
+            for (int i = 0; i < preferredCards.Length; i++) {
+                string fp = Path.Combine(skinsDir, preferredCards[i]);
+                LoadedSkin sk;
+                string err;
+                if (File.Exists(fp) && SkinLoader.TryLoadFromFile(fp, out sk, out err)) cardSkins.Add(sk);
+            }
+
+            string[] files = Directory.Exists(skinsDir) ? Directory.GetFiles(skinsDir, "*.json", SearchOption.TopDirectoryOnly) : new string[0];
+            Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+            var loadedSkins = new List<LoadedSkin>();
+            for (int i = 0; i < files.Length; i++) {
+                string fn = Path.GetFileName(files[i]);
+                if (String.Equals(fn, "skin.schema.json", StringComparison.OrdinalIgnoreCase)) continue;
+                if (Array.IndexOf(preferredCards, fn.ToLowerInvariant()) >= 0) continue;
+                LoadedSkin sk;
+                string err;
+                if (SkinLoader.TryLoadFromFile(files[i], out sk, out err)) loadedSkins.Add(sk);
+                else Console.Error.WriteLine("PREVIEW LOAD FAIL " + files[i] + ": " + err);
+            }
+            if (cardSkins.Count == 0 && loadedSkins.Count == 0) return 1;
+
+            try {
+                // 1. Render 2x3 high-DPI gallery of the 6 flagship desktop card skins over tailored wallpapers
+                if (cardSkins.Count > 0) {
+                    using (var gallery = new Bitmap(1620, 980, PixelFormat.Format32bppArgb))
+                    using (var gg = Graphics.FromImage(gallery)) {
+                        gg.Clear(Color.FromArgb(14, 18, 26));
+                        gg.SmoothingMode = SmoothingMode.AntiAlias;
+                        gg.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                        int cellW = 516;
+                        int cellH = 460;
+                        using (var titleFont = new Font("Segoe UI", 16f, FontStyle.Bold, GraphicsUnit.Pixel))
+                        using (var subFont = new Font("Segoe UI", 12f, FontStyle.Regular, GraphicsUnit.Pixel))
+                        for (int idx = 0; idx < cardSkins.Count && idx < 6; idx++) {
+                            int col = idx % 3;
+                            int row = idx / 3;
+                            int x = 22 + col * (cellW + 14);
+                            int y = 24 + row * (cellH + 16);
+                            var cell = new Rectangle(x, y, cellW, cellH);
+                            bool lightBackdrop = idx == 1;
+                            if (idx == 0) {
+                                using (var br = new LinearGradientBrush(cell, Color.FromArgb(24, 46, 82), Color.FromArgb(10, 15, 28), 135f)) gg.FillRectangle(br, cell);
+                            } else if (idx == 1) {
+                                using (var br = new LinearGradientBrush(cell, Color.FromArgb(220, 233, 246), Color.FromArgb(241, 245, 249), 135f)) gg.FillRectangle(br, cell);
+                            } else if (idx == 2) {
+                                using (var br = new LinearGradientBrush(cell, Color.FromArgb(22, 24, 30), Color.FromArgb(12, 14, 18), 135f)) gg.FillRectangle(br, cell);
+                            } else if (idx == 3) {
+                                using (var br = new LinearGradientBrush(cell, Color.FromArgb(58, 50, 42), Color.FromArgb(36, 31, 27), 135f)) gg.FillRectangle(br, cell);
+                            } else if (idx == 4) {
+                                using (var br = new LinearGradientBrush(cell, Color.FromArgb(18, 18, 42), Color.FromArgb(5, 24, 38), 135f)) gg.FillRectangle(br, cell);
+                            } else {
+                                using (var br = new LinearGradientBrush(cell, Color.FromArgb(36, 72, 114), Color.FromArgb(148, 108, 92), 145f)) gg.FillRectangle(br, cell);
+                            }
+                            var sk = cardSkins[idx];
+                            Color txtCol = lightBackdrop ? Color.FromArgb(20, 28, 44) : Color.White;
+                            Color subCol = lightBackdrop ? Color.FromArgb(71, 85, 105) : Color.FromArgb(186, 204, 224);
+                            using (var tb = new SolidBrush(txtCol)) gg.DrawString((idx + 1) + ". " + sk.Document.Name + " (" + Path.GetFileName(sk.SourcePath) + ")", titleFont, tb, x + 16, y + 14);
+                            using (var sb = new SolidBrush(subCol)) gg.DrawString(sk.Document.Tag ?? "", subFont, sb, x + 16, y + 36);
+
+                            Size lsz = SkinRenderer.ComputeLogicalSize(sk.Document, sampleSnap, ApiConnectionState.Connected);
+                            float scale = Math.Min(1.35f, Math.Min((cellW - 36f) / Math.Max(1f, lsz.Width), (cellH - 82f) / Math.Max(1f, lsz.Height)));
+                            using (var bmp = DibLayeredSurface.RenderToBitmap(lsz, scale, delegate(Graphics sg, SizeF sz) {
+                                SkinRenderer.Paint(sg, sz, sk, sampleSnap, ApiConnectionState.Connected, "", true, false, "");
+                            })) {
+                                int ox = x + (cellW - bmp.Width) / 2;
+                                int oy = y + 60 + Math.Max(0, (cellH - 72 - bmp.Height) / 2);
+                                gg.DrawImageUnscaled(bmp, ox, oy);
+                            }
+                        }
+                        gallery.Save(Path.Combine(outDir, "phase2-v11-6cards-showcase.png"), ImageFormat.Png);
+                    }
+                }
+
+                // 2. Keep classic compact multi-wallpaper showcase sheet as well
+                var sheetSkins = loadedSkins.Count > 0 ? loadedSkins : cardSkins;
+                using (var sheet = new Bitmap(1260, 740, PixelFormat.Format32bppArgb))
+                using (var g = Graphics.FromImage(sheet)) {
+                    g.Clear(Color.FromArgb(16, 20, 26));
+                    int[] bandX = { 16, 428, 840 };
+                    string[] bandNames = { "Light Daylight Wallpaper", "Dark Midnight Wallpaper", "Vivid Gradient Wallpaper" };
+                    using (var hdrFont = new Font("Segoe UI", 13f, FontStyle.Bold, GraphicsUnit.Pixel))
+                    using (var subFont = new Font("Segoe UI", 11f, FontStyle.Regular, GraphicsUnit.Pixel))
+                    for (int col = 0; col < 3; col++) {
+                        var rect = new Rectangle(bandX[col], 18, 400, 704);
+                        if (col == 0) {
+                            using (var br = new LinearGradientBrush(rect, Color.FromArgb(242, 247, 255), Color.FromArgb(212, 226, 246), 90f)) g.FillRectangle(br, rect);
+                        } else if (col == 1) {
+                            using (var br = new LinearGradientBrush(rect, Color.FromArgb(14, 18, 28), Color.FromArgb(28, 38, 56), 90f)) g.FillRectangle(br, rect);
+                        } else {
+                            using (var br = new LinearGradientBrush(rect, Color.FromArgb(46, 112, 220), Color.FromArgb(224, 88, 132), 45f)) g.FillRectangle(br, rect);
+                        }
+                        Color titleCol = col == 0 ? Color.FromArgb(24, 30, 42) : Color.White;
+                        using (var tb = new SolidBrush(titleCol)) g.DrawString(bandNames[col], hdrFont, tb, rect.X + 12, rect.Y + 10);
+
+                        int y = rect.Y + 40;
+                        for (int s = 0; s < sheetSkins.Count && s < 4; s++) {
+                            var sk = sheetSkins[s];
+                            using (var lb = new SolidBrush(titleCol)) g.DrawString(sk.Document.Name + " (" + Path.GetFileName(sk.SourcePath) + ")", subFont, lb, rect.X + 12, y);
+                            Size lsz = SkinRenderer.ComputeLogicalSize(sk.Document, sampleSnap, ApiConnectionState.Connected);
+                            float scale = Math.Min(1.0f, (rect.Width - 24f) / Math.Max(1f, lsz.Width));
+                            using (var bmp = DibLayeredSurface.RenderToBitmap(lsz, scale, delegate(Graphics sg, SizeF sz) {
+                                SkinRenderer.Paint(sg, sz, sk, sampleSnap, ApiConnectionState.Connected, "", true, s == 0 && col == 2, "");
+                            })) {
+                                g.DrawImageUnscaled(bmp, rect.X + 12, y + 18);
+                                y += bmp.Height + 34;
+                            }
+                        }
+                    }
+                    string outFile = Path.Combine(outDir, "phase2-skins-wallpapers-showcase.png");
+                    sheet.Save(outFile, ImageFormat.Png);
+                }
+                return 0;
+            } finally {
+                for (int i = 0; i < cardSkins.Count; i++) cardSkins[i].Dispose();
+                for (int i = 0; i < loadedSkins.Count; i++) loadedSkins[i].Dispose();
+            }
+        }
+
+        // 二次开发（李银川）：单皮肤离屏渲染，用于效果预览与文档出图
+        internal static int RunUpdateSelfTest(string manifestUrl, string outDir) {
+            string err;
+            UpdateManifest m = UpdateCore.Fetch(UpdateCore.ResolveManifestUrl(manifestUrl), out err);
+            if (m == null) {
+                Console.WriteLine("UPDATE FAIL fetch: " + err);
+                return 2;
+            }
+            Console.WriteLine("MANIFEST version=" + m.Version + " files=" + m.Files.Count
+                + " newer=" + (UpdateCore.IsNewer(m.Version, UpdateCore.CurrentVersion) ? "yes" : "no"));
+            string dir = String.IsNullOrWhiteSpace(outDir)
+                ? Path.Combine(Path.GetTempPath(), "mfdb-update-selftest")
+                : outDir;
+            Directory.CreateDirectory(dir);
+            int ok = UpdateCore.Apply(m, dir, null, out err);
+            if (!String.IsNullOrEmpty(err)) {
+                Console.WriteLine("UPDATE FAIL apply: " + err + " (applied=" + ok + ")");
+                return 3;
+            }
+            Console.WriteLine("UPDATE OK applied=" + ok + " dir=" + dir);
+            foreach (string f in Directory.GetFiles(dir, "*.json")) {
+                Console.WriteLine("  " + Path.GetFileName(f) + " " + new FileInfo(f).Length + "B");
+            }
+            return 0;
+        }
+
+        internal static int RenderSingleSkin(string skinPath, string outDir) {
+            Directory.CreateDirectory(outDir);
+            LoadedSkin sk;
+            string err;
+            if (!SkinLoader.TryLoadFromFile(skinPath, out sk, out err)) {
+                Console.Error.WriteLine("SKIN LOAD FAIL " + skinPath + ": " + err);
+                return 2;
+            }
+            try {
+                var snap = new ApiSnapshot {
+                    Schema = 1,
+                    AppVersion = "1.4.2-beta.9",
+                    DeviceCount = 4,
+                    Devices = new List<ApiDeviceSnapshot> {
+                        new ApiDeviceSnapshot { Id = "m1", Name = "Rapoo VT2", Kind = "mouse", Transport = "2.4 GHz", Capability = "battery", Percent = 58, Fresh = true, Charging = true, Online = true },
+                        new ApiDeviceSnapshot { Id = "k1", Name = "MCHOSE G98 V2", Kind = "keyboard", Transport = "2.4 GHz", Capability = "battery", Percent = 50, Fresh = true, Charging = true, Online = true },
+                        new ApiDeviceSnapshot { Id = "h1", Name = "小爱音箱-2414", Kind = "speaker", Transport = "Bluetooth", Capability = "battery", Percent = 82, Fresh = true, Online = true },
+                        new ApiDeviceSnapshot { Id = "g1", Name = "Xbox 手柄", Kind = "gamepad", Transport = "Bluetooth", Capability = "battery", Percent = 12, Fresh = true, Low = true, Online = true }
+                    }
+                };
+                Size lsz = SkinRenderer.ComputeLogicalSize(sk.Document, snap, ApiConnectionState.Connected);
+                string baseName = Path.GetFileNameWithoutExtension(skinPath);
+                using (var bmp = DibLayeredSurface.RenderToBitmap(lsz, 2.0f, delegate(Graphics g, SizeF sz) {
+                    SkinRenderer.Paint(g, sz, sk, snap, ApiConnectionState.Connected, "", true, false, "");
+                })) {
+                    SaveOnBackdrop(bmp, Color.FromArgb(16, 24, 36), Path.Combine(outDir, baseName + "-dark.png"));
+                    SaveOnBackdrop(bmp, Color.FromArgb(232, 238, 245), Path.Combine(outDir, baseName + "-light.png"));
+                }
+                Console.WriteLine("PREVIEW OK " + baseName + " " + lsz.Width + "x" + lsz.Height);
+                return 0;
+            } finally {
+                sk.Dispose();
+            }
+        }
+
+        static void SaveOnBackdrop(Bitmap src, Color backdrop, string outFile) {
+            using (var canvas = new Bitmap(src.Width, src.Height, PixelFormat.Format32bppArgb))
+            using (var g = Graphics.FromImage(canvas)) {
+                g.Clear(backdrop);
+                g.DrawImageUnscaled(src, 0, 0);
+                canvas.Save(outFile, ImageFormat.Png);
+            }
+        }
+    }
+}
