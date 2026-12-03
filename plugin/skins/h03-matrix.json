@@ -1,0 +1,169 @@
+{
+  "$schema": "./skin.schema.json",
+  "schema": 1,
+  "id": "h03-matrix",
+  "name": "矩阵",
+  "category": "card",
+  "tag": "HUD · 品红",
+  "author": "李银川",
+  "description": "改双列网格，图标、名称、电量竖排。四台设备只占两行高度，最省桌面空间。",
+  "canvas": {
+    "padding": 14,
+    "cornerRadius": 10,
+    "background": "#0B0410F7",
+    "backgroundEnd": "#050108FF",
+    "gradientAngle": 180,
+    "innerHighlightColor": "#F472B60D",
+    "borderColor": "#F472B638",
+    "borderWidth": 1.0,
+    "shadowOpacity": 72
+  },
+  "layout": {
+    "mode": "grid",
+    "columns": 2,
+    "itemWidth": 142,
+    "itemHeight": 56,
+    "gap": 8,
+    "headerHeight": 78,
+    "maxDevices": 6,
+    "emptyText": "未检测到无线设备"
+  },
+  "elements": [
+    {
+      "type": "dots",
+      "x": 0,
+      "y": 0,
+      "width": 293,
+      "height": 79,
+      "cols": 20,
+      "rows": 6,
+      "dotSize": 0.9,
+      "dotGap": 13.5,
+      "color": "#F472B614"
+    },
+    {
+      "type": "brackets",
+      "x": 0,
+      "y": 0,
+      "width": 292,
+      "height": 66,
+      "armLength": 11,
+      "strokeWidth": 1.3,
+      "color": "#F472B6B0"
+    },
+    {
+      "type": "rect",
+      "x": 0,
+      "y": 0,
+      "width": 292,
+      "height": 1.2,
+      "fill": "#F472B6F0",
+      "fillEnd": "#F472B600",
+      "gradientAngle": 0
+    },
+    {
+      "type": "text",
+      "x": 29,
+      "y": 13,
+      "width": 200,
+      "height": 16,
+      "text": "DEVICE MATRIX",
+      "fontFamily": "Consolas",
+      "fontSize": 11.5,
+      "bold": true,
+      "color": "#F472B6",
+      "haloColor": "#020617D9",
+      "haloWidth": 2
+    },
+    {
+      "type": "text",
+      "x": 29,
+      "y": 32,
+      "width": 210,
+      "height": 11,
+      "text": "GRID VIEW / 2 COL",
+      "fontFamily": "Consolas",
+      "fontSize": 8.5,
+      "color": "#7A3E5E"
+    },
+    {
+      "type": "text",
+      "x": 206,
+      "y": 13,
+      "width": 100,
+      "height": 12,
+      "text": "{onlineCount2} / {deviceCount}",
+      "fontFamily": "Consolas",
+      "fontSize": 8.5,
+      "align": "right",
+      "color": "#F472B6"
+    }
+  ],
+  "deviceTemplate": [
+    {
+      "type": "rect",
+      "x": 0,
+      "y": 0,
+      "width": 142,
+      "height": 56,
+      "cornerRadius": 5,
+      "fill": "#F472B614",
+      "fillEnd": "#F472B604",
+      "gradientAngle": 160
+    },
+    {
+      "type": "rect",
+      "x": 7,
+      "y": 13,
+      "width": 30,
+      "height": 30,
+      "cornerRadius": 8,
+      "fill": "kind:#67ABFF|#A57CFF|#FFB176|#4BE3A8|#4DD6F0|#64748B",
+      "fillEnd": "kind:#2C68DC|#6D3FE0|#EA6E1B|#0E9E6E|#0891B2|#475569",
+      "gradientAngle": 180,
+      "stroke": "#FFFFFF5C",
+      "strokeWidth": 0.9
+    },
+    {
+      "type": "icon",
+      "x": 12,
+      "y": 18,
+      "width": 20,
+      "height": 20,
+      "icon": "auto",
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "text",
+      "x": 42,
+      "y": 12,
+      "width": 92,
+      "height": 13,
+      "text": "{name}",
+      "fontFamily": "Microsoft YaHei UI",
+      "fontSize": 9.5,
+      "bold": true,
+      "color": "#FBD9E8",
+      "haloColor": "#020617E6",
+      "haloWidth": 1.5
+    },
+    {
+      "type": "text",
+      "x": 42,
+      "y": 27,
+      "width": 92,
+      "height": 16,
+      "text": "{percentText}",
+      "fontFamily": "Bahnschrift",
+      "fontSize": 14,
+      "bold": true,
+      "color": "#F472B6",
+      "colorStops": [
+        { "at": 15, "color": "#EF4444" },
+        { "at": 100, "color": "#F472B6" }
+      ],
+      "haloColor": "#020617E6",
+      "haloWidth": 1.5
+    }
+  ]
+}

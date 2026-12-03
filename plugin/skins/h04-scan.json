@@ -1,0 +1,200 @@
+{
+  "$schema": "./skin.schema.json",
+  "schema": 1,
+  "id": "h04-scan",
+  "name": "扫描",
+  "category": "card",
+  "tag": "HUD · 翠绿",
+  "author": "李银川",
+  "description": "每条设备顶部一道高光横线，底部十二段刻度，机械感最重的一套。",
+  "canvas": {
+    "padding": 14,
+    "cornerRadius": 10,
+    "background": "#020A06F7",
+    "backgroundEnd": "#010503FF",
+    "gradientAngle": 180,
+    "innerHighlightColor": "#34D3990D",
+    "borderColor": "#34D39933",
+    "borderWidth": 1.0,
+    "shadowOpacity": 72
+  },
+  "layout": {
+    "mode": "vertical",
+    "itemWidth": 292,
+    "itemHeight": 56,
+    "gap": 8,
+    "headerHeight": 78,
+    "maxDevices": 5,
+    "emptyText": "未检测到无线设备"
+  },
+  "elements": [
+    {
+      "type": "dots",
+      "x": 0,
+      "y": 0,
+      "width": 293,
+      "height": 79,
+      "cols": 20,
+      "rows": 6,
+      "dotSize": 0.9,
+      "dotGap": 13.5,
+      "color": "#34D39912"
+    },
+    {
+      "type": "brackets",
+      "x": 0,
+      "y": 0,
+      "width": 292,
+      "height": 66,
+      "armLength": 11,
+      "strokeWidth": 1.3,
+      "color": "#34D399B0"
+    },
+    {
+      "type": "rect",
+      "x": 0,
+      "y": 0,
+      "width": 292,
+      "height": 1.2,
+      "fill": "#34D399F0",
+      "fillEnd": "#34D39900",
+      "gradientAngle": 0
+    },
+    {
+      "type": "text",
+      "x": 29,
+      "y": 13,
+      "width": 200,
+      "height": 16,
+      "text": "SCAN ///",
+      "fontFamily": "Consolas",
+      "fontSize": 11.5,
+      "bold": true,
+      "color": "#34D399",
+      "haloColor": "#020617D9",
+      "haloWidth": 2
+    },
+    {
+      "type": "text",
+      "x": 29,
+      "y": 32,
+      "width": 210,
+      "height": 11,
+      "text": "SWEEP 2400-2483MHZ",
+      "fontFamily": "Consolas",
+      "fontSize": 8.5,
+      "color": "#2F6B52"
+    },
+    {
+      "type": "text",
+      "x": 206,
+      "y": 13,
+      "width": 100,
+      "height": 12,
+      "text": "SYNC {onlineCount2}",
+      "fontFamily": "Consolas",
+      "fontSize": 8.5,
+      "align": "right",
+      "color": "#34D399"
+    }
+  ],
+  "deviceTemplate": [
+    {
+      "type": "rect",
+      "x": 0,
+      "y": 0,
+      "width": 292,
+      "height": 1,
+      "fill": "#34D3998C",
+      "fillEnd": "#34D39900",
+      "gradientAngle": 0
+    },
+    {
+      "type": "rect",
+      "x": 0,
+      "y": 1,
+      "width": 292,
+      "height": 54,
+      "fill": "#34D39909",
+      "fillEnd": "#34D39901",
+      "gradientAngle": 180
+    },
+    {
+      "type": "rect",
+      "x": 10,
+      "y": 10,
+      "width": 34,
+      "height": 34,
+      "cornerRadius": 9,
+      "fill": "kind:#67ABFF|#A57CFF|#FFB176|#4BE3A8|#4DD6F0|#64748B",
+      "fillEnd": "kind:#2C68DC|#6D3FE0|#EA6E1B|#0E9E6E|#0891B2|#475569",
+      "gradientAngle": 180,
+      "stroke": "#FFFFFF5C",
+      "strokeWidth": 1.0
+    },
+    {
+      "type": "icon",
+      "x": 16.5,
+      "y": 16.5,
+      "width": 21,
+      "height": 21,
+      "icon": "auto",
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "text",
+      "x": 52,
+      "y": 9,
+      "width": 140,
+      "height": 16,
+      "text": "{name}",
+      "fontFamily": "Microsoft YaHei UI",
+      "fontSize": 12,
+      "bold": true,
+      "color": "#D2F5E4",
+      "haloColor": "#020617E6",
+      "haloWidth": 2
+    },
+    {
+      "type": "text",
+      "x": 52,
+      "y": 26,
+      "width": 130,
+      "height": 10,
+      "text": "{kindUpper} / {transportShort}",
+      "fontFamily": "Consolas",
+      "fontSize": 8.5,
+      "color": "#2F6B52"
+    },
+    {
+      "type": "bar",
+      "x": 52,
+      "y": 41,
+      "width": 108,
+      "height": 4,
+      "segments": 12,
+      "segmentGap": 2.2,
+      "fill": "#34D399",
+      "trackColor": "#34D39928"
+    },
+    {
+      "type": "text",
+      "x": 188,
+      "y": 10,
+      "width": 96,
+      "height": 26,
+      "text": "{percentText}",
+      "fontFamily": "Bahnschrift",
+      "fontSize": 19,
+      "bold": true,
+      "align": "right",
+      "color": "#34D399",
+      "colorStops": [
+        { "at": 15, "color": "#EF4444" },
+        { "at": 100, "color": "#34D399" }
+      ],
+      "haloColor": "#020617E6",
+      "haloWidth": 2
+    }
+  ]
+}

@@ -1,0 +1,221 @@
+{
+  "$schema": "./skin.schema.json",
+  "schema": 1,
+  "id": "i04-analog",
+  "name": "模拟",
+  "category": "card",
+  "tag": "仪表 · 钛",
+  "author": "李银川",
+  "description": "钛银半环瓦表，上半圈读数刻度，配合超大数字。质感偏冷硬金属，适合放在任务栏上方。",
+  "canvas": {
+    "padding": 14,
+    "cornerRadius": 11,
+    "background": "#22262BF7",
+    "backgroundEnd": "#0A0C0EFF",
+    "gradientAngle": 178,
+    "innerHighlightColor": "#FFFFFF1F",
+    "borderColor": "#FFFFFF1A",
+    "borderWidth": 1.0,
+    "shadowOpacity": 78
+  },
+  "layout": {
+    "mode": "vertical",
+    "itemWidth": 292,
+    "itemHeight": 54,
+    "gap": 8,
+    "headerHeight": 92,
+    "maxDevices": 5,
+    "emptyText": "未检测到无线设备"
+  },
+  "elements": [
+    {
+      "type": "rect",
+      "x": 26,
+      "y": 6,
+      "width": 84,
+      "height": 76,
+      "cornerRadius": 9,
+      "fill": "#FFFFFF0D",
+      "fillEnd": "#FFFFFF03",
+      "gradientAngle": 180,
+      "stroke": "#FFFFFF20",
+      "strokeWidth": 1
+    },
+    {
+      "type": "ring",
+      "x": 32,
+      "y": 8,
+      "width": 72,
+      "height": 72,
+      "startAngle": 180,
+      "sweepAngle": 180,
+      "strokeWidth": 8,
+      "ticks": 12,
+      "stroke": "#FFFFFF55",
+      "trackColor": "#94A3B826",
+      "fill": "#CBD5E1",
+      "colorStops": [
+        { "at": 15, "color": "#EF4444" },
+        { "at": 100, "color": "#CBD5E1" }
+      ]
+    },
+    {
+      "type": "text",
+      "x": 32,
+      "y": 42,
+      "width": 72,
+      "height": 26,
+      "text": "{percentText}",
+      "fontFamily": "Bahnschrift",
+      "fontSize": 20,
+      "bold": true,
+      "align": "center",
+      "color": "#F1F5F9",
+      "colorStops": [
+        { "at": 15, "color": "#EF4444" },
+        { "at": 100, "color": "#F1F5F9" }
+      ],
+      "haloColor": "#0A0C0EE6",
+      "haloWidth": 2
+    },
+    {
+      "type": "text",
+      "x": 124,
+      "y": 14,
+      "width": 182,
+      "height": 11,
+      "text": "ANALOG DIAL",
+      "fontFamily": "Consolas",
+      "fontSize": 8.5,
+      "color": "#7C8794"
+    },
+    {
+      "type": "text",
+      "x": 124,
+      "y": 30,
+      "width": 182,
+      "height": 15,
+      "text": "{name}",
+      "fontFamily": "Microsoft YaHei UI",
+      "fontSize": 11.5,
+      "bold": true,
+      "color": "#ECF0F4",
+      "haloColor": "#0A0C0EE6",
+      "haloWidth": 1.5
+    },
+    {
+      "type": "text",
+      "x": 124,
+      "y": 47,
+      "width": 182,
+      "height": 10,
+      "text": "{kindUpper} / {transportShort} / {status}",
+      "fontFamily": "Consolas",
+      "fontSize": 7.5,
+      "color": "#6B7683"
+    },
+    {
+      "type": "line",
+      "x1": 14,
+      "y1": 82,
+      "x2": 306,
+      "y2": 82,
+      "color": "#FFFFFF18",
+      "strokeWidth": 1
+    }
+  ],
+  "deviceTemplate": [
+    {
+      "type": "rect",
+      "x": 0,
+      "y": 0,
+      "width": 292,
+      "height": 54,
+      "cornerRadius": 7,
+      "fill": "#FFFFFF07",
+      "fillEnd": "#FFFFFF02",
+      "gradientAngle": 180
+    },
+    {
+      "type": "rect",
+      "x": 11,
+      "y": 14,
+      "width": 26,
+      "height": 26,
+      "cornerRadius": 7,
+      "fill": "kind:#67ABFF|#A57CFF|#FFB176|#4BE3A8|#4DD6F0|#64748B",
+      "fillEnd": "kind:#2C68DC|#6D3FE0|#EA6E1B|#0E9E6E|#0891B2|#475569",
+      "gradientAngle": 180,
+      "stroke": "#FFFFFF4D",
+      "strokeWidth": 0.9
+    },
+    {
+      "type": "icon",
+      "x": 16,
+      "y": 19,
+      "width": 16,
+      "height": 16,
+      "icon": "auto",
+      "color": "#FFFFFF"
+    },
+    {
+      "type": "text",
+      "x": 46,
+      "y": 10,
+      "width": 152,
+      "height": 15,
+      "text": "{name}",
+      "fontFamily": "Microsoft YaHei UI",
+      "fontSize": 12,
+      "bold": true,
+      "color": "#E6EAEF",
+      "haloColor": "#0A0C0EE6",
+      "haloWidth": 2
+    },
+    {
+      "type": "text",
+      "x": 46,
+      "y": 27,
+      "width": 142,
+      "height": 10,
+      "text": "{kindUpper} / {transportShort}",
+      "fontFamily": "Consolas",
+      "fontSize": 8,
+      "color": "#6E7883"
+    },
+    {
+      "type": "bar",
+      "x": 46,
+      "y": 42,
+      "width": 100,
+      "height": 3,
+      "cornerRadius": 1.5,
+      "segments": 14,
+      "trackColor": "#FFFFFF14",
+      "fill": "#94A3B8",
+      "colorStops": [
+        { "at": 15, "color": "#EF4444" },
+        { "at": 100, "color": "#94A3B8" }
+      ]
+    },
+    {
+      "type": "text",
+      "x": 202,
+      "y": 13,
+      "width": 80,
+      "height": 24,
+      "text": "{percentText}",
+      "fontFamily": "Bahnschrift",
+      "fontSize": 18,
+      "bold": true,
+      "align": "right",
+      "color": "#CBD5E1",
+      "colorStops": [
+        { "at": 15, "color": "#EF4444" },
+        { "at": 100, "color": "#CBD5E1" }
+      ],
+      "haloColor": "#0A0C0EE6",
+      "haloWidth": 2
+    }
+  ]
+}
