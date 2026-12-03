@@ -50,12 +50,27 @@ namespace MyFinderSkinWidget {
         // host-patch directory can be wiped without losing the ability to rebuild.
         internal static void EnsureScript() {
             try {
-                if (File.Exists(ScriptPath)) return;
+                if (File.Exists(ScriptPath)) {
+                    EnsureBom(ScriptPath);
+                    return;
+                }
                 string bundled = Path.Combine(
                     Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tools"), "Patch-Host.ps1");
                 if (!File.Exists(bundled)) return;
                 Directory.CreateDirectory(StateRoot);
                 File.Copy(bundled, ScriptPath, true);
+                EnsureBom(ScriptPath);
+            } catch (Exception) { }
+        }
+
+        // Windows PowerShell 5.1 decodes a BOM-less script with the ANSI code page, which
+        // turns the Chinese literals into mojibake and breaks parsing. Always deploy with a BOM.
+        static void EnsureBom(string path) {
+            try {
+                byte[] bytes = File.ReadAllBytes(path);
+                if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) return;
+                string text = File.ReadAllText(path, new UTF8Encoding(false));
+                File.WriteAllText(path, text, new UTF8Encoding(true));
             } catch (Exception) { }
         }
 
